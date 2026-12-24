@@ -1,0 +1,49 @@
+import * as THREE from 'three'
+import { expect, it } from 'vitest'
+import { buildMazda, MAZDA } from './mazda'
+import { buildStarlet, STARLET } from './starlet'
+
+it.each([['Starlet', buildStarlet, STARLET], ['Mazda', buildMazda, MAZDA]] as const)('the %s is as big as the real one and stands on its wheels', (_, build, size) => {
+  const { group, wheels } = build(() => new THREE.MeshBasicMaterial()), all = new THREE.Box3(), body = new THREE.Box3(), p = new THREE.Vector3()
+  group.updateMatrixWorld(true)
+  group.traverse(o => {
+    if (!(o instanceof THREE.Mesh)) return
+    const at = o.geometry.attributes.position
+    for (let i = 0; i < at.count; i++) {
+      all.expandByPoint(p.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld))
+      // The published width leaves out the mirrors, which stand higher than this.
+      if (p.y < 0.8) body.expandByPoint(p)
+    }
+  })
+  expect(all.max.z - all.min.z).toBeCloseTo(size.length, 2)
+  expect(body.max.x - body.min.x).toBeCloseTo(size.width, 2)
+  expect(all.max.y).toBeCloseTo(size.height, 2)
+  expect(all.min.y).toBeCloseTo(0, 2)
+  const [fl, fr, rl, rr] = wheels.map(w => w.position)
+  expect(fl.z - rl.z).toBeCloseTo(size.wheelbase)
+  expect(fl.x - fr.x).toBeCloseTo(size.front)
+  expect(rl.x - rr.x).toBeCloseTo(size.rear)
+})
+
+it('leans on its springs, rolls its wheels, brakes with lights and blows smoke', () => {
+  const car = buildStarlet(() => new THREE.MeshBasicMaterial()), still = { speed: 10, steer: 0, ahead: 0, left: 0, gas: 0, brake: false, lights: false }
+  const run = (moves: object) => { for (let i = 0; i < 180; i++) car.update(1 / 60, { ...still, ...moves }); car.group.updateMatrixWorld(true) }
+  const at = (x: number, y: number, z: number) => car.body.localToWorld(new THREE.Vector3(x, y, z))
+  run({ ahead: -8, brake: true })
+  expect(at(0, 0.5, 1.8).y).toBeLessThan(at(0, 0.5, -1.8).y - 0.1)
+  expect(car.lamps.brake.visible).toBe(true)
+  run({ ahead: 5, gas: 1 })
+  expect(at(0, 0.5, 1.8).y).toBeGreaterThan(at(0, 0.5, -1.8).y + 0.1)
+  expect(car.lamps.brake.visible).toBe(false)
+  // In a left bend the body leans to the right, where x is negative.
+  run({ left: 8, steer: 0.2 })
+  expect(at(-0.7, 0.5, 0).y).toBeLessThan(at(0.7, 0.5, 0).y - 0.05)
+  expect(car.wheels.map(w => w.position.y)).toEqual(Array(4).fill(STARLET.wheel))
+  // One of them is the tyre marks.
+  expect(car.trail.children.filter(p => p.visible).length).toBeGreaterThan(1)
+  // Locked rear wheels stop, the front ones keep rolling.
+  const before = car.wheels.map(w => w.rotation.x)
+  car.update(0.01, { ...still, rear: 0 })
+  expect(Math.cos(car.wheels[0].rotation.x - before[0])).toBeCloseTo(Math.cos(0.1 / STARLET.wheel))
+  expect(car.wheels[2].rotation.x).toBe(before[2])
+})
