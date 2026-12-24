@@ -1,6 +1,6 @@
 # Alcofra Rally
 
-The mountain road from Alcofra to Varzielas in Portugal, drawn from open map data: 9.5 km, from 455 to 813 m up. Pick one of two small cars from the seventies and drive it, or watch the road go by. It is a demo: one road, no timer, no opponents and no damage.
+The mountain road from Alcofra to Varzielas in Portugal, drawn from open map data: 9.5 km, from 455 to 813 m up. Pick one of three cars, two small ones from the seventies or a big V8, and drive it, or watch the road go by. It is a demo: one road, no timer, no opponents and no damage.
 
 ![Rock cutting at 8.2 km](docs/road.jpg)
 

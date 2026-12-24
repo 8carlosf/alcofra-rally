@@ -27,6 +27,8 @@ export interface Shape {
   sill: Points; lean: [nose: number, tail: number]
   /** Side windows: their ends, and the lines under and over the glass. */
   windows: [from: number, to: number][]; belt: Points; sash: Points; frame: Role
+  /** For a car with an open bed behind the cab: how high the rear window, the bed and the inside of the tailgate are between the two rails, back to front. */
+  bed?: Points
 }
 
 /** A line through points, read at any place along it. */
@@ -56,9 +58,11 @@ type Face = (x: number, y: number, out: number) => number
 /** The painted shell of a car, with its glass and arches, and the tools to put details on it. */
 export class Body extends Kit {
   readonly lit: Record<Lamp, Kit> = { head: new Kit(), tail: new Kit(), brake: new Kit(), reverse: new Kit() }
-  readonly pipe = vec(0, 0, 0)
+  readonly pipes: THREE.Vector3[] = []
   readonly half: (z: number, y: number) => number
   readonly top: (z: number) => number
+  /** The bottom edge of the side, with the wheel arches cut out. */
+  readonly low: (z: number) => number
   private crown; private bulge
   constructor(readonly shape: Shape) {
     super()
@@ -66,7 +70,7 @@ export class Body extends Kit {
     const plan = line(shape.plan), tuck = line(shape.tuck), sill = line(shape.sill)
     this.half = (z, y) => plan(z) + tuck(y)
     this.top = line(shape.top); this.crown = line(shape.crown); this.bulge = line(shape.bulge)
-    const low = (z: number) => {
+    const low = this.low = (z: number) => {
       const d = Math.abs(Math.abs(z) - axle)
       return d < radius + 1e-6 ? middle + Math.sqrt(Math.max(radius ** 2 - d ** 2, 0)) : sill(z)
     }
@@ -94,7 +98,12 @@ export class Body extends Kit {
     // Bonnet and tail have a gap each side, the roof and windscreen go right across.
     for (const ts of [steps(-0.86, 0.86, 12), steps(-1, -0.86, 2), steps(0.86, 1, 2)]) {
       this.paint(this.spread(door[1], nose, 0, ts))
-      this.paint(this.spread(tail, roof[0], 0, ts))
+      if (!shape.bed || ts.length === 3) this.paint(this.spread(tail, roof[0], 0, ts))
+    }
+    if (shape.bed) {
+      const zs = [...new Set([tail, ...[...shape.bed, ...shape.top].map(p => p[0]).filter(z => z > tail && z < roof[0]), roof[0]])].sort((a, b) => a - b)
+      this.add('dark', sheet(steps(-0.86, 0.86, 12), zs, (t, z) => this.inside(t, z)), { tint: 1.3 })
+      for (const t of [0.86, -0.86]) this.add('dark', sheet(zs, [0, 1], (z, v) => this.over(t, z).lerp(this.inside(t, z), v)), { tint: 1.7 })
     }
     this.paint(this.spread(...roof))
     this.paint(this.spread(roof[1], door[1]))
@@ -125,6 +134,11 @@ export class Body extends Kit {
   /** A point on the bonnet, windscreen, roof or tail: t runs from -1 to 1 across the car. */
   over(t: number, z: number, out = 0) {
     return vec(t * this.half(z, this.top(z)), this.top(z) + this.crown(z) * (1 - Math.abs(t) ** 3) + out, z + this.bulge(z) * (1 - t * t))
+  }
+  /** A point between the rails of an open bed. */
+  inside(t: number, z: number, out = 0) {
+    const p = this.over(t, z)
+    return p.setY(Math.min(p.y, line(this.shape.bed!)(z)) + out)
   }
   spread(a: number, b: number, out = 0, ts = steps(-1, 1, 16)) {
     const between = [...this.shape.top, ...this.shape.crown, ...this.shape.bulge].map(p => p[0]).filter(z => z > a + 1e-4 && z < b - 1e-4)
@@ -160,10 +174,11 @@ export class Body extends Kit {
     // Far brighter than paint, so that it still glows on the shaded side of the car.
     kinds.forEach((kind, i) => this.lit[kind].add(red ? 'glow' : 'line', this.slab(face, size, r, at, deep + 0.002 * (i + 1)), { tint: kind === 'tail' ? 0.9 : 4 }))
   }
-  /** The exhaust, which comes out at the back. */
-  exhaust(x: number, y: number, z: number) {
-    this.pipe.set(x, y, z)
-    this.pole('metal', vec(x, y + 0.02, z + 0.7), this.pipe, 0.022, 0.022, { tint: 0.6 })
+  /** An exhaust pipe, which comes out at the back. */
+  exhaust(x: number, y: number, z: number, r = 0.022) {
+    const end = vec(x, y, z)
+    this.pipes.push(end)
+    this.pole('metal', vec(x, y + 0.02, z + 0.7), end, r, r, { tint: 0.6 })
   }
   /** A band across the nose or tail, wide enough to need to follow its curve. */
   band(face: Face, role: Role, half: number, low: (x: number) => number, high: (x: number) => number, out: number, tint = 1) {
@@ -194,8 +209,8 @@ const STROKES: Record<string, number[][]> = {
   6: [[0.6, 1, 0, 1, 0, 0, 0.6, 0, 0.6, 0.5, 0, 0.5]], 8: [[0, 0, 0, 1, 0.6, 1, 0.6, 0, 0, 0], [0, 0.5, 0.6, 0.5]], '-': [[0.12, 0.5, 0.48, 0.5]],
 }
 /** A number plate with its outer face at z. The numbers are made up. */
-export function numberPlate(kit: Kit, text: string, [back, front]: [Role, Role], y: number, z: number) {
-  const s = Math.sign(z), high = 0.07, step = 0.42 / text.length, id = 0.7, w = 0.52
+export function numberPlate(kit: Kit, text: string, [back, front]: [Role, Role], y: number, z: number, w = 0.52) {
+  const s = Math.sign(z), high = 0.07, step = (w - 0.1) / text.length, id = 0.7
   const put = (role: Role, width: number, height: number, x: number, up: number, lean: number, out: number) =>
     kit.add(role, new THREE.BoxGeometry(width, height, 0.004).rotateZ(lean).translate(x, up, out - 0.002).rotateY(s > 0 ? 0 : Math.PI).translate(0, y, z), { id })
   put(back, w, 0.11, 0, 0, 0, -0.002)
@@ -245,5 +260,5 @@ export function assemble(body: Body, rim: number, style: Wheel, material: (role:
     cloud.add('metal', ball, { id: 0.5 })
   }
   const puff = cloud.build(material).children[0] as THREE.Mesh
-  return new Car(body.build(material), wheels, lamps, body.pipe, puff, new Marks(material('tarmac')), size)
+  return new Car(body.build(material), wheels, lamps, body.pipes, puff, new Marks(material('tarmac')), size)
 }

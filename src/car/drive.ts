@@ -2,9 +2,22 @@ import type { Land } from '../world/land'
 import type { Size } from './body'
 import type { Moves } from './car'
 
-/** What the physics needs to know about a car: kg with the driver, watts of the engine as sold. */
+/** How an engine runs. Its speeds are in radians a second. */
+export interface Engine {
+  /** Watts as sold, and how much more than that it gets here. */
+  power: number; tuned: number
+  /** Speeds where it idles, where it stays while the clutch slips, where it pulls hardest and where it has the most power. */
+  idle: number; clutch: number; best: number; peak: number
+  /** Changes down below one speed and up above the other. It gives nothing from 30 above that. */
+  down: number; up: number
+  /** How hard it is to spin up, in kg m². */
+  heavy: number
+  /** Turns a minute where the red starts on the rev counter. */
+  red: number
+}
+/** What the physics needs to know about a car: kg with the driver. */
 export interface Specs {
-  size: Size; mass: number; power: number
+  size: Size; mass: number; engine: Engine
   /** Share of the weight on the front wheels at rest. */
   front: number
   /** Turns of the engine for one turn of the wheels, gear by gear. */
@@ -14,8 +27,8 @@ export interface Specs {
 export interface Controls { gas: number; brake: number; steer: number; handbrake: boolean }
 
 const G = 9.81
-/** The real engines are weak for these hills, so both cars get this much more. */
-const TUNED = 1.4
+/** What the two small fours share. The real ones are weak for these hills, so they get more power. */
+export const FOUR = { tuned: 1.4, idle: 90, clutch: 330, best: 400, peak: 586, down: 290, up: 650, heavy: 0.03, red: 6000 }
 /** Tyre grip, about a fifth better than a good road tyre of the time. */
 const GRIP = 1.1
 /** Off the tarmac: share of the grip that is lost, and how much of the weight drags. */
@@ -24,10 +37,8 @@ const LOOSE = 0.4, SOFT = 0.1
 const BOUNCE = 0.2, SCRAPE = 0.25
 /** Height of the weight, air and rolling drag, share of the power that reaches the road. */
 const HEIGHT = 0.5, AIR = 0.47, ROLLING = 0.014, DRIVE = 0.85
-/** Engine speeds in radians a second: most power, change up, change down, and the least while the clutch slips. */
-const PEAK = 586, UP = 650, DOWN = 290, CLUTCH = 330, CHANGE = 0.05
-/** How hard the engine and the wheels are to spin up. */
-const ENGINE = 0.03, WHEELS = 1.8
+/** Seconds a change of gear takes, and how hard the wheels are to spin up. */
+const CHANGE = 0.05, WHEELS = 1.8
 const REVERSE = 6, STEP = 1 / 240
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b)
 const toward = (x: number, to: number, most: number) => x + clamp(to - x, -most, most)
@@ -37,8 +48,8 @@ const tyre = (slip: number) => Math.sin(1.45 * Math.atan(9 * slip))
 const FULL = 0.21
 /** Rear grip against the front, how far past the grip the steering goes, and how strongly the car helps to hold a slide and to end it. */
 const STEADY = 0.99, EAGER = 0.2, CATCH = 0.8, CALM = 1.5
-/** Share of the most torque at an engine speed. */
-const torque = (engine: number) => engine > UP + 30 ? 0 : 1 - 0.35 * ((engine - 400) / 315) ** 2
+/** Share of its most torque an engine gives at a speed. */
+const torque = ({ best, up }: Engine, speed: number) => speed > up + 30 ? 0 : 1 - 0.35 * ((speed - best) / 315) ** 2
 
 /**
  * Driving that follows real weight, power, gears, weight transfer and tyre slip, with help on top: the car turns
@@ -128,16 +139,16 @@ export class Drive {
 
   /** Force of the engine at the tyres, and how heavy the tyres and the engine are to spin up. Changes gear by itself. */
   private drive(go: number, backwards: boolean) {
-    const { power, size: { wheel: radius }, gears } = this.specs, ratio = gears[this.gear], share = DRIVE * TUNED * power / (PEAK * torque(PEAK))
-    this.engine = Math.max(Math.abs(this.rear) / radius * ratio, go ? CLUTCH : 90)
+    const { engine, size: { wheel: radius }, gears } = this.specs, { power, tuned, idle, clutch, peak, down, up, heavy } = engine, ratio = gears[this.gear], share = DRIVE * tuned * power / (peak * torque(engine, peak))
+    this.engine = Math.max(Math.abs(this.rear) / radius * ratio, go ? clutch : idle)
     this.changing -= STEP
     if (backwards) this.gear = 0
     else if (this.changing < 0) {
-      const to = this.engine > UP && this.gear < gears.length - 1 ? 1 : this.engine < DOWN && this.gear > 0 ? -1 : go && this.engine <= CLUTCH && this.gear > 0 ? -1 : 0
+      const to = this.engine > up && this.gear < gears.length - 1 ? 1 : this.engine < down && this.gear > 0 ? -1 : go && this.engine <= clutch && this.gear > 0 ? -1 : 0
       if (to) { this.gear += to; this.changing = CHANGE }
     }
-    const force = this.changing > 0 ? 0 : go * share * torque(this.engine) * ratio / radius
-    return [force, (ENGINE * ratio ** 2 + WHEELS) / radius ** 2]
+    const force = this.changing > 0 ? 0 : go * share * torque(engine, this.engine) * ratio / radius
+    return [force, (heavy * ratio ** 2 + WHEELS) / radius ** 2]
   }
 
   private step({ gas, brake, steer, handbrake }: Controls) {

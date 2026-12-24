@@ -1,6 +1,6 @@
 # The cars
 
-Both are drawn in code: `src/car/body.ts` has the parts they share, `starlet.ts` and `mazda.ts` the shape of each. Photos were only looked at: none is copied, traced or shipped. The number plates are made up from the model names. Never use a real one.
+All are drawn in code: `src/car/body.ts` has the parts they share, `starlet.ts`, `mazda.ts` and `elcamino.ts` the shape of each. Photos were only looked at: none is copied, traced or shipped. The number plates are made up from the names of the models and engines. Never use a real one.
 
 ## Toyota Starlet KP61, 3-door
 
@@ -32,7 +32,18 @@ Gold, after photos of the real car, whose badge says 808. The RX-3 is the same b
 | Track | 1,300 front, 1,290 rear | no source found, a guess |
 | Wheels | 583 across | 175/65 R14, read from the tyre in a photo |
 
-Everything else on both cars (glass, doors, overhangs, lamps) is judged by eye. The rear of the Starlet follows photos of other KP61s.
+## Chevrolet El Camino, 1986
+
+Silver over dark grey, after photos of the real car: a cowl hood, four square lamps, an open bed with a dark liner, tail lamps in the bumper, two exhausts and five-spoke 17-inch wheels. The engine is a GM ZZ4, a new V8 sold in a crate.
+
+| | mm | Source |
+|---|---|---|
+| Length, width, height | 5,121, 1,826, 1,407 | [ConceptCarz](http://www.conceptcarz.com/vehicle/default.aspx?o=1&carID=12103&i=2) for 1986, and [motor-car.net](https://www.motor-car.net/chevrolet/item/10976-el-camino-5th-gen-1978-87) for 1978 to 1987 |
+| Wheelbase | 2,974 | both |
+| Track | 1,486 front, 1,468 rear | both, for the wheels it came with |
+| Wheels | 652 across, 245 wide | 245/45 R17, a guess. Only the 17 inches are known. The 205/75 R14 it came with are 663 across |
+
+Everything else on the cars (glass, doors, overhangs, lamps) is judged by eye. The rear of the Starlet follows photos of other KP61s.
 
 ## Driving
 
@@ -42,18 +53,27 @@ The aim is real behaviour that is easy to live with. Weight, power, gears, weigh
 
 - The handbrake with some steering starts a slide. Too much speed or gas in a bend does too.
 - Full gas from standing still spins the Starlet's wheels through first gear and into second. The Mazda is heavier and weaker, and grips.
+- The El Camino spins its wheels through first gear and most of second. It is heavy at the front, but the gas pushes its tail out.
 - Steering gently with some gas holds the road.
 
-| | Starlet | Mazda |
-|---|---|---|
-| Weight without driver | 700 kg, Toyota | 850 kg, a [listing](https://www.autotrader.com.au/mazda/808/dimensions/1977) for the Super Deluxe |
-| Power as sold | 72 PS, Toyota | 44 kW, an Australian listing for the 1.3 |
-| 0 to 100 km/h in the model | about 7.7 s | about 10.8 s |
-| Top speed in the model | 177 km/h | 165 km/h |
+| | Starlet | Mazda | El Camino |
+|---|---|---|---|
+| Weight without driver | 700 kg, Toyota | 850 kg, a [listing](https://www.autotrader.com.au/mazda/808/dimensions/1977) for the Super Deluxe | 1,470 kg, motor-car.net, with the 305 V8 it could be bought with |
+| Power as sold | 72 PS, Toyota | 44 kW, an Australian listing for the 1.3 | 355 hp (265 kW), [GM](https://www.eecis.udel.edu/~davis/z28/zz4/zz4.pdf) |
+| 0 to 100 km/h in the model | about 7.7 s | about 10.8 s | about 6 s |
+| Top speed in the model | 177 km/h | 165 km/h | 271 km/h, surely too high |
 
-Both engines get 1.4 times their real power (`TUNED`), because the real ones would crawl up these hills. One listing gives 12.9 s for a 1.3 Starlet of 1983. The gears and the balance of both cars are guesses.
+The two small engines get 1.4 times their real power (`tuned`), because the real ones would crawl up these hills. One listing gives 12.9 s for a 1.3 Starlet of 1983. The gears and the balance of both are guesses. The V8 has its real power.
 
-Not there yet: jumping over crests, damage, and cars other than these two.
+More about the El Camino:
+
+- **Torque.** 405 lb-ft (549 Nm) at 3,500 rpm and 355 hp at 5,250, found in search results. GM's sheet confirms the power and "over 400". The curve in the model goes through both points. No more than [5,800 rpm](https://www.manualslib.fr/manual/448800/Chevrolet-Performance-Zz4.html?page=6), so it changes up at 5,500.
+- **Gears: a guess.** The 200-4R automatic, 2.74, 1.57, 1 and 0.67, with a 3.73 axle. motor-car.net lists both for these cars, and the [Monte Carlo SS](https://montecarloss.com/SS_FAQ_5.html) of the same years, a sister car, had them. A car with another engine may well have another gearbox or axle.
+- **Balance.** 58% on the front, a listing for 1987 seen only in search results, with another engine.
+- **Automatic.** Its converter is modelled as a clutch that slips below 2,000 rpm. The extra torque a real one gives when pulling away is left out. It changes up by engine speed, so spinning wheels make it change early.
+- **Air drag** is the same number for all three cars, so its top speed is too high. The road is too short and twisty to reach it.
+
+Not there yet: jumping over crests, damage, and cars other than these three.
 
 ## On the road
 
@@ -74,7 +94,8 @@ What to tune:
 | `GRIP` 1.1 | `drive.ts` | grip on tarmac |
 | `STEADY` 0.99 | `drive.ts` | grip of the rear against the front: lower slides sooner |
 | `CATCH` 0.8, `CALM` 1.5 | `drive.ts` | how much the car helps to hold a slide and to end it |
-| `TUNED` 1.4 | `drive.ts` | power against the real engine |
+| `tuned` 1.4 in `FOUR`, 1 for the V8 | `drive.ts`, `elcamino.ts` | power against the real engine |
+| `clutch`, `down`, `up` | the same | engine speeds where the clutch slips and where it changes gear |
 | `LOOSE` 0.4, `SOFT` 0.1 | `drive.ts` | grip lost and drag off the tarmac |
 | `BOUNCE` 0.2, `SCRAPE` 0.25 | `drive.ts` | how a wall throws the car back and slows it |
 | `BUMP` 0.02, `FIELD` 8 | `land.ts` | height of the bumps, and how far off the tarmac the car can go |
@@ -94,6 +115,14 @@ All of it is made in code: nothing is a recording. `note.ts` builds the engine f
 
 From this follow the pitch (a four fires twice a turn), an even beat, the ticking of the Starlet's pushrods and a quieter, slightly deeper Mazda. How long the pipes are, how loud each part is and where the red starts on the rev counter (6,000) are guesses. The sound was not compared with a real car.
 
+The El Camino has a V8 of 5,733 cc, 101.6 x 88.4 mm, with pushrods. It fires [1-8-4-3-6-5-7-2](https://www.manualslib.fr/manual/448800/Chevrolet-Performance-Zz4.html?page=6), with the odd cylinders on the left and the even ones on the right.
+
+- **Pitch.** Eight cylinders fire four times a turn, evenly.
+- **Burble.** Each side has its own exhaust, and there the beat is uneven: left, right, right, left, right, left, left, right. One pipe waits 270, 180, 90 and 180 degrees between pulses. This gives strong notes at one and a half and two and a half times a turn, between those of the firing.
+- **Guesses.** That the two exhausts never join, how long they are, that one is a little longer and quieter than the other, and how much weaker a pulse is right after another in the same pipe.
+- **Idle.** 700 rpm. GM's instructions set the ignition at 650.
+- **Red.** From 5,500 rpm on the rev counter, a guess below the 5,800 limit.
+
 ## Looking at them
 
-`mise run dev`, then open `/car.html` or `/car.html?car=mazda` at the address it shows. Arrow keys drive, space is the handbrake, L the lights. Drag to turn, scroll to come closer. The ground there is flat and all tarmac. The page is not part of the build.
+`mise run dev`, then open `/car.html`, `/car.html?car=mazda` or `/car.html?car=camino` at the address it shows. Arrow keys drive, space is the handbrake, L the lights. Drag to turn, scroll to come closer. The ground there is flat and all tarmac. The page is not part of the build.

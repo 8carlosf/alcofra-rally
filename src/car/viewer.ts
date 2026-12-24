@@ -2,14 +2,13 @@
 import * as THREE from 'three'
 import { View } from '../render/view'
 import { Kit } from '../world/kit'
+import { CARS } from './cars'
 import { Drive } from './drive'
-import { buildMazda, MAZDA_SPECS } from './mazda'
-import { buildStarlet, STARLET_SPECS } from './starlet'
 
 const canvas = document.querySelector('canvas')!, view = new View(canvas), ask = new URLSearchParams(location.search)
 let turn = Number(ask.get('turn') ?? 200), tilt = Number(ask.get('tilt') ?? 12), far = Number(ask.get('far') ?? 7.5)
 
-const car = (ask.get('car') === 'mazda' ? buildMazda : buildStarlet)(view.material.bind(view)), { group } = car
+const choice = CARS.find(({ name }) => name.toLowerCase().includes(ask.get('car') ?? 'starlet'))!, car = choice.build(view.material.bind(view)), { group } = car
 const floor = new THREE.CircleGeometry(400, 64).rotateX(-Math.PI / 2)
 floor.setAttribute('info', new THREE.Float32BufferAttribute(Array.from({ length: floor.attributes.position.count }, () => [1, 0.5]).flat(), 2))
 view.scene.add(group, car.trail, new THREE.Mesh(floor, view.material('tarmac')))
@@ -31,7 +30,7 @@ let triangles = 0
 group.traverse(o => { if (o instanceof THREE.Mesh) triangles += o.geometry.attributes.position.count / 3 })
 console.log(`${triangles} triangles`)
 
-const keys = new Set<string>(), drive = new Drive(ask.get('car') === 'mazda' ? MAZDA_SPECS : STARLET_SPECS), speedo = document.querySelector('output')!
+const keys = new Set<string>(), drive = new Drive(choice.specs), speedo = document.querySelector('output')!
 let lights = false, behind = 0
 onkeydown = e => { if (e.key === 'l' && !e.repeat) lights = !lights; keys.add(e.key); if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault() }
 onkeyup = e => keys.delete(e.key)

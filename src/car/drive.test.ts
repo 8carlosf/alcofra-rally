@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { Drive, type Controls } from './drive'
+import { ELCAMINO_SPECS } from './elcamino'
 import { MAZDA_SPECS } from './mazda'
 import { STARLET_SPECS } from './starlet'
 
@@ -19,7 +20,7 @@ const start = (specs: typeof STARLET_SPECS, kmh: number) => {
   return { car, run }
 }
 
-it.each([['Starlet', STARLET_SPECS, 7.7], ['Mazda', MAZDA_SPECS, 10.8]] as const)('the %s goes, stops, turns and slides as it should', (_, specs, seconds) => {
+it.each([['Starlet', STARLET_SPECS, 7.7], ['Mazda', MAZDA_SPECS, 10.8], ['El Camino', ELCAMINO_SPECS, 6]] as const)('the %s goes, stops, turns and slides as it should', (_, specs, seconds) => {
   const go = start(specs, 0)
   go.run(seconds, { gas: 1 })
   expect(Math.abs(go.car.ahead * 3.6 - 100)).toBeLessThan(5)
@@ -59,4 +60,15 @@ it('stands still with nobody touching it, and backs up on the brake pedal', () =
   expect(car.ahead).toBeLessThan(-3)
   run(3, { gas: 1 })
   expect(car.ahead).toBeGreaterThan(3)
+})
+
+it('the V8 gives its real torque and never turns faster than it may', () => {
+  const car = new Drive(ELCAMINO_SPECS)
+  // 549 Nm in third gear, less what is lost on the way to the wheels, at 3,500 turns a minute.
+  Object.assign(car, { ahead: 32, rear: 32, gear: 2 })
+  car.update(DT, { gas: 1, brake: 0, steer: 0, handbrake: false })
+  expect(car['drive'](1, false)[0]).toBeCloseTo(549 * 0.85 * 3.73 / 0.326, -2)
+  let most = 0
+  for (let t = 0; t < 40; t += DT) { car.update(DT, { gas: 1, brake: 0, steer: 0, handbrake: false }); most = Math.max(most, car.engine * 30 / Math.PI) }
+  expect(most).toBeLessThan(5800)
 })

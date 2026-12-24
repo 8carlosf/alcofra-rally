@@ -37,8 +37,8 @@ export class Car {
   private puffs: { mesh: THREE.Mesh; going: THREE.Vector3; age: number; life: number; size: number }[]
   private due = 0
 
-  /** The wheels are front left, front right, rear left, rear right. The pipe is where the exhaust ends, on the body. */
-  constructor(readonly body: THREE.Group, readonly wheels: THREE.Group[], readonly lamps: Record<Lamp, THREE.Object3D>, private pipe: THREE.Vector3, puff: THREE.Mesh, private marks: Marks, private size: Size) {
+  /** The wheels are front left, front right, rear left, rear right. The pipes are where the exhaust ends, on the body. */
+  constructor(readonly body: THREE.Group, readonly wheels: THREE.Group[], readonly lamps: Record<Lamp, THREE.Object3D>, private pipes: THREE.Vector3[], puff: THREE.Mesh, private marks: Marks, private size: Size) {
     this.group.add(body, ...wheels)
     for (const lamp of Object.values(lamps)) { lamp.visible = false; body.add(lamp) }
     this.puffs = Array.from({ length: PUFFS }, () => ({ mesh: puff.clone(), going: vec(0, 0, 0), age: 1, life: 1, size: 0 }))
@@ -99,7 +99,7 @@ export class Car {
     // Pushed out backwards, but half carried along by the car.
     const push = speed / 2 - 0.8 - gas
     this.body.updateWorldMatrix(true, false)
-    this.puff(this.body.localToWorld(this.pipe.clone()), vec((Math.random() - 0.5) * 0.4, 0.1, push).transformDirection(this.group.matrixWorld).multiplyScalar(Math.abs(push)), 0.5, 0.04 + 0.05 * gas)
+    this.puff(this.body.localToWorld(this.pipes[Math.floor(Math.random() * this.pipes.length)].clone()), vec((Math.random() - 0.5) * 0.4, 0.1, push).transformDirection(this.group.matrixWorld).multiplyScalar(Math.abs(push)), 0.5, 0.04 + 0.05 * gas)
   }
 
   private puff(at: THREE.Vector3, going: THREE.Vector3, life: number, size: number) {

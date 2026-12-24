@@ -22,7 +22,7 @@ export class Ride {
   readonly drive: Drive
   readonly car: Car
   /** Turns of the engine a minute, as the needle and the ear follow them. */
-  revs = 860
+  revs: number
   done = false
   lights = false
   moves!: Moves
@@ -39,6 +39,7 @@ export class Ride {
 
   constructor(private view: View, readonly land: Land, choice: Choice) {
     this.drive = new Drive(choice.specs, land)
+    this.revs = choice.specs.engine.idle * 30 / Math.PI
     this.car = choice.build(view.material.bind(view))
     this.car.group.rotation.order = 'YXZ'
     view.scene.add(this.car.group, this.car.trail)
