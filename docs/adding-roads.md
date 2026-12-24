@@ -46,8 +46,8 @@ These are fixed for today's area, so check them first:
 - `tools/cover.py`: the size of the land cover grid.
 - `.cache/area` keeps the old box. Move it away after changing `box`, or the new part stays empty.
 - Road `r00` sets the middle of the map. Do not change it, or all hand-placed things move.
-- Driving freely loads every square at once. Much more map needs loading around the car instead.
-- `public/data` is about 60 MB now and grows with the area.
+- A track loads the squares within 300 m of its route, and the car goes back to the road at 250 m. Driving freely loads every square at once, so much more map needs loading around the car instead.
+- `public/data` is about 50 MB now, 14 MB to download, and grows with the area. `tools/pack.py` packs it and `src/world/pack.ts` unpacks it, so change them together.
 
 ## Writing notes
 

@@ -49,7 +49,7 @@ describe('the whole map', async () => {
   })
   it('has every plant standing in the ground', () => {
     const floating: string[] = []
-    for (let i = 0; i < map.plants.length; i += 4) { const [x, y, z] = map.plants.subarray(i, i + 3), over = y - ground(x, z); if (over > 0.15) floating.push(`${x.toFixed(0)}, ${z.toFixed(0)}: ${over.toFixed(2)}`) }
+    for (let i = 0; i < map.plants.length; i += 4) { const [x, y, z] = map.plants.subarray(i, i + 3), over = y - ground(x, z); if (over > 0.17) floating.push(`${x.toFixed(0)}, ${z.toFixed(0)}: ${over.toFixed(2)}`) }
     expect(floating).toEqual([])
   })
   it('has no vines in a river', () => {

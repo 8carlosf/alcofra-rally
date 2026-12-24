@@ -17,6 +17,9 @@ const BACK = 0.5, FASTER = 0.12
 /** Where the drive begins, and how far from the end it is over. */
 const START = 8, END = 12
 
+/** A car this far from the track goes back to where it left it, as only the land round the track is loaded. */
+const AWAY = 250
+
 /** Where driving freely begins: on the first road, in the middle of Alcofra. */
 const MIDDLE = 3300
 
@@ -71,6 +74,7 @@ export class Ride {
     if (drive.ahead > 0.5 && drive.ahead ** 2 > 12 * (left - END + 6)) controls = { ...controls, gas: 0, brake: 1 }
     else if (this.done && drive.ahead > -0.5) controls = { ...controls, gas: 0, brake: 0, handbrake: true }
     this.moves = drive.update(dt, controls, this.lights)
+    if (land.strayed(drive.x, drive.z, AWAY)) return this.put()
     this.revs += (drive.engine * 30 / Math.PI - this.revs) * Math.min(1, dt * 16)
     car.group.position.set(drive.x, drive.y, drive.z)
     car.group.rotation.set(-Math.atan(drive.grade), drive.heading, Math.atan(drive.lean))

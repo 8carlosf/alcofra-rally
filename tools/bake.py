@@ -11,6 +11,7 @@ from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 from shapely.geometry import Polygon
 from get import AREA
+import pack
 from junctions import KINDS as TOPS, NEAR, mesh, mouths, spread, surfaces
 from line import resample
 from photo import mosaic, R as PIXEL
@@ -498,8 +499,7 @@ def ground(tiles):
     P = np.vstack([np.c_[X.ravel(), Y.ravel()] for x, y, s in tiles for g in [np.arange(-1, CELLS + 2) * s / CELLS] for X, Y in [np.meshgrid(x + g, y + s - g)]])
     size = np.array([t[2] for t in tiles])
     Z = height(P, cell=np.repeat(size / CELLS, (CELLS + 3) ** 2)).reshape(len(tiles), -1)
-    lo = Z.min(1)
-    rg = np.maximum(Z.max(1) - lo, 0.01)
+    lo, rg, packed = pack.heights(Z)
     S2 = CELLS + 3
     Q = P.reshape(len(tiles), S2, S2, 2)[:, 1:-1, 1:-1].reshape(-1, 2)
     K = lut[cover(Q)]
@@ -520,7 +520,7 @@ def ground(tiles):
     ds, i = stree.query(Q)
     K[ds < SW[i] + 0.6] = KINDS.index("dry")
     list_ = [[x - O[0], O[1] - y - s, s, round(float(a), 3), round(float(b), 4)] for (x, y, s), a, b in zip(tiles, lo, rg)]
-    return list_, np.round((Z - lo[:, None]) / rg[:, None] * 65535).astype("<u2"), K
+    return list_, packed, K
 
 
 def drawn(tiles, Q):
@@ -546,8 +546,8 @@ def drawn(tiles, Q):
 squares, far = [], []
 split(O[0] - SPAN / 2, O[1] - SPAN / 2, SPAN, far)
 farlist, heights, kinds = ground(far)
-heights.tofile(OUT + "/far.bin")
-with open(OUT + "/far.bin", "ab") as f:
+with open(OUT + "/far.bin", "wb") as f:
+    f.write(heights)
     kinds.tofile(f)
 print("far tiles", len(far), "squares", len(squares), flush=True)
 
@@ -717,6 +717,7 @@ def square(at):
     P = plants(x, y)
     P = P[(P[:, 0] >= x) & (P[:, 0] < x + SQUARE) & (P[:, 1] >= y) & (P[:, 1] < y + SQUARE)]
     P[:, 2] = np.minimum(P[:, 2], drawn(tiles, P[:, :2]))
+    low, trees = pack.plants(P[:, 0] - x, P[:, 2], y + SQUARE - P[:, 1], P[:, 3] + np.clip(P[:, 4] / 2.5, 0, 0.99), SQUARE)
     box = shapely.box(x, y, x + SQUARE, y + SQUARE)
     junctions = []
     for kind, area in enumerate((paved, setts, earth)):
@@ -724,15 +725,16 @@ def square(at):
         if part.area < 1:
             continue
         P_, index = mesh(part)
-        junctions.append({"kind": kind, "points": [v for p, h_ in zip(P_, level(P_)) for v in (*rel(p), round(float(h_), 3))], "index": index.ravel().tolist()})
+        junctions.append({"kind": kind, **pack.mesh(np.c_[P_[:, 0] - O[0], O[1] - P_[:, 1], level(P_)], index)})
     with open(f"{OUT}/squares/{name}.bin", "wb") as f:
-        np.stack([P[:, 0] - O[0], P[:, 2], O[1] - P[:, 1], P[:, 3] + np.clip(P[:, 4] / 2.5, 0, 0.99)], 1).astype("<f4").tofile(f)
-        heights.tofile(f)
+        f.write(trees)
+        f.write(heights)
         kinds.tofile(f)
     json.dump(
         {
             "tiles": listed,
             "plants": len(P),
+            "low": round(low, 3),
             "junctions": junctions,
             "ways": [w for p, w in ribbons if here(p, x, y)],
             "water": [w for p, w in water if here(p, x, y)],
@@ -777,7 +779,8 @@ for t in AREA["tracks"]:
         L = np.stack([np.interp(q, s, v) for v in L.T], 1)
         z, e = surface(L[:, :2])
         L[:, 2] = z
-    need = [i for i, (x, y) in enumerate(squares) if dist(x, y, SQUARE, L[:, :2]) < 950]
+    # Further off, the bare hills of far.bin look the same. Keep this above AWAY in src/car/ride.ts.
+    need = [i for i, (x, y) in enumerate(squares) if dist(x, y, SQUARE, L[:, :2]) < 300]
     tracks.append({"id": t["id"], "name": t["name"], "about": t["about"], "from": t["places"][0], "to": t["places"][-1], "road": len(samples), "length": float(np.hypot(*np.diff(L[:, :2], axis=0).T).sum()), "parts": parts, "squares": need})
     samples.append(L)
     print("track", t["id"], round(np.hypot(*np.diff(L[:, :2], axis=0).T).sum()), "m", len(need), "squares")

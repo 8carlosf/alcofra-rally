@@ -2,6 +2,7 @@ import { FIELDS, Road } from '../road'
 import { groundHeight, type Tiles } from './ground'
 import { type Along, FIRST, type Sides } from './roadside'
 import type { Junction, Mouth, Ribbon } from './tarmac'
+import { unpackHeights, unpackMesh, unpackPlants } from './pack'
 import { BARRIER, type House, WALL } from './things'
 import { Where } from './where'
 
@@ -23,7 +24,7 @@ export interface Index {
 export interface Bridge { x: number; z: number; y: number; dx: number; dz: number; half: number; span: number; water: number; /** The sides that have a wall, 1 for the left. */ walls: (1 | -1)[] }
 /** What a square of the map holds. */
 export interface Square {
-  tiles: Tiles['tiles']; plants: number; junctions: Junction[]; ways: Ribbon[]
+  tiles: Tiles['tiles']; plants: number; /** Height of the lowest plant. */ low: number; junctions: Junction[]; ways: Ribbon[]
   houses: House[]; lines: [x: number, z: number, y: number][][]
   /** Rivers and streams, with half their width. */
   water: [x: number, z: number, y: number, half: number][][]
@@ -44,19 +45,18 @@ export async function readMap(index: Index, roads: Road[], need: number[], get: 
   const names = need.map(i => index.squares[i]), inside = new Set(names), side = (index.cells + 3) ** 2, points = (index.cells + 1) ** 2
   const name = (x: number, z: number) => `${Math.floor(x / index.square)}_${Math.floor(z / index.square)}`
   const [far, ...files] = await Promise.all(['far.bin', ...names.flatMap(n => [`squares/${n}.json`, `squares/${n}.bin`])].map(get))
-  // Data baked before there were rivers has neither list.
-  const squares = names.map((_, i): Square => ({ water: [], bridges: [], ...JSON.parse(new TextDecoder().decode(files[i * 2])) }))
+  const squares = names.map((_, i) => { const square = JSON.parse(new TextDecoder().decode(files[i * 2])) as Square; return { ...square, junctions: square.junctions.map(unpackMesh) } })
   // A square that is loaded takes the place of its one big tile.
   const kept = index.far.flatMap(([x, z, size], i) => size === index.square && inside.has(name(x, z)) ? [] : [i])
   const tiles = [...kept.map(i => index.far[i]), ...squares.flatMap(s => s.tiles)]
   const heights = new Uint16Array(tiles.length * side), kinds = new Uint8Array(tiles.length * points), plants = new Float32Array(squares.reduce((sum, s) => sum + s.plants, 0) * 4)
-  const farHeights = new Uint16Array(far, 0, index.far.length * side), farKinds = new Uint8Array(far, farHeights.byteLength)
+  const farHeights = unpackHeights(new Uint8Array(far), index.far.length, index.cells + 3), farKinds = new Uint8Array(far, farHeights.byteLength)
   kept.forEach((i, to) => { heights.set(farHeights.subarray(i * side, (i + 1) * side), to * side); kinds.set(farKinds.subarray(i * points, (i + 1) * points), to * points) })
   let tile = kept.length, plant = 0
   squares.forEach((s, i) => {
-    const file = files[i * 2 + 1], trees = new Float32Array(file, 0, s.plants * 4), high = new Uint16Array(file, trees.byteLength, s.tiles.length * side)
-    plants.set(trees, plant); heights.set(high, tile * side); kinds.set(new Uint8Array(file, trees.byteLength + high.byteLength), tile * points)
-    plant += trees.length; tile += s.tiles.length
+    const file = new Uint8Array(files[i * 2 + 1]), [x, z] = names[i].split('_').map(n => +n * index.square), trees = s.plants * 8, high = trees + s.tiles.length * side * 2
+    plants.set(unpackPlants(file, s.plants, [x, z, index.square, s.low]), plant); heights.set(unpackHeights(file.subarray(trees), s.tiles.length, index.cells + 3), tile * side); kinds.set(file.subarray(high), tile * points)
+    plant += s.plants * 4; tile += s.tiles.length
   })
   const shown = (x: number, z: number) => inside.has(name(x, z)), ways = index.roads.map((road, i): Way => ({ ...road, road: roads[i], sides: road.sides ?? FIRST })), where = new Where(ways, squares, shown)
   // A wall that would stand on a road, as on a bend, is left out.

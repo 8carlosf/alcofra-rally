@@ -102,3 +102,11 @@ it('looks round, stays out of houses, and goes back behind the car, sooner at sp
   }
   expect(pulled).toBeGreaterThan(10)
 })
+
+it('puts a car that is far from the track back on it, but not when driving freely', async () => {
+  const far = (ride: Ride, off: number) => { const { x, z } = road.beside(3000, off); ride.put(3000); ride.drive.put(x, z, 0); ride.update(DT, none); return Math.hypot(ride.drive.x - road.at(3000).x, ride.drive.z - road.at(3000).z) }
+  const ride = new Ride(view, newLand(), CARS[0])
+  expect(far(ride, 200)).toBeGreaterThan(150)
+  expect(far(ride, 600)).toBeLessThan(5)
+  expect(far(new Ride(view, (await load()).land(), CARS[0]), 600)).toBeGreaterThan(500)
+})

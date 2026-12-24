@@ -112,6 +112,9 @@ export class Land {
     for (const [a, b, s] of this.marks) { const d = (a - x) ** 2 + (b - z) ** 2; if (d < far) { far = d; this.s = s } }
   }
 
+  /** Whether a place is further than this from every part of the track. Never so when driving freely. */
+  strayed(x: number, z: number, far: number) { return !!this.route && this.marks.every(([a, b]) => Math.hypot(a - x, b - z) > far) }
+
   /** The road the car is on, or was last. */
   get way() { return this.ways[this.on.which] }
 

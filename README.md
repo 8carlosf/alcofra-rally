@@ -2,7 +2,7 @@
 
 The mountain roads round Alcofra in Portugal, drawn from open map data. There are four tracks of 8.5 to 10.7 km, and open roads: all 61 km of them, without a start or a finish. Pick one of four cars, two small ones from the seventies, a big V8 or a modern sports car, and drive it. It is a demo: no timer, no opponents and no damage.
 
-![The El Camino in the woods at dusk, 7.6 km into the first track](docs/road.jpg)
+![The El Camino at dusk among the trees and rocks, 8.3 km into the first track](docs/road.jpg)
 
 ```sh
 mise run dev     # install if needed, then start the game on a local server
@@ -21,7 +21,7 @@ Press `?` at any time for the controls. In the menu the left and right arrows pi
 | C | X | clutch: the engine revs freely, and pulls harder for a moment when you let go |
 | L | D-pad up | lights; at dusk and night they start switched on |
 | Right click and drag | right stick | look round; the camera goes back by itself, sooner the faster you drive |
-| R | Y | back on the road, or from the start again once you reach the end |
+| R | Y | back on the road, or from the start again once you reach the end; on a track this happens by itself more than 250 m away from it |
 | M | | sound on or off |
 | F | | full screen on or off, in the menu as well |
 | Esc | Start | menu, where the drive waits for you |
@@ -53,7 +53,7 @@ Lanes and tracks without notes follow OpenStreetMap for up to 800 m. You can dri
 
 ## Where the roads are
 
-`tools/area.json` lists every road with its OpenStreetMap points, and the four tracks as ways through them, with the map links they came from. `tools/survey.txt` says what each road looks like, from Street View at most 200 m apart. To add a track, add its parts there and run the bake. [How to add roads](docs/adding-roads.md) tells the whole way of working and what to look for. The game loads the map in squares of 1 km, only those near the track.
+`tools/area.json` lists every road with its OpenStreetMap points, and the four tracks as ways through them, with the map links they came from. `tools/survey.txt` says what each road looks like, from Street View at most 200 m apart. To add a track, add its parts there and run the bake. [How to add roads](docs/adding-roads.md) tells the whole way of working and what to look for. The game loads the map in squares of 1 km, only those within 300 m of the track: about 6 MB to download, or 14 MB for the open roads.
 
 ## Data
 
@@ -67,7 +67,7 @@ Street View was only looked at. Nothing in the project is copied or measured fro
 
 - `tools/` turns the open data into `public/data`. `all.py` lists the steps in order.
 - `src/road.ts` is the line of a road: position, direction and width at any distance.
-- `src/world/` builds the scene. `map.ts` reads the squares of the map, and `roadside.ts` holds what is placed by eye along the first road.
+- `src/world/` builds the scene. `map.ts` reads the squares of the map, `pack.ts` undoes the packing of `tools/pack.py`, and `roadside.ts` holds what is placed by eye along the first road.
 - `src/world/land.ts` is the road as the car feels it: height, grip, and what stands in the way.
 - `src/car/` is the cars, how they drive and how they sound, see [notes](docs/car-notes.md).
 - `src/App.svelte` joins it all, with `Menu.svelte`, `Track.svelte` (the map) and `Dash.svelte`.
