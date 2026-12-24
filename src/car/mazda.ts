@@ -6,8 +6,8 @@ import { FOUR, type Specs } from './drive'
 
 /** Mazda 808 coupé. Where the numbers come from is in docs/car-notes.md. */
 export const MAZDA: Size = { length: 4.075, width: 1.595, height: 1.355, wheelbase: 2.31, front: 1.3, rear: 1.29, wheel: 0.292, tyre: 0.175 }
-/** 850 kg and 44 kW as sold, with a driver. The balance and the gears are guesses. */
-export const MAZDA_SPECS: Specs = { size: MAZDA, mass: 925, engine: { ...FOUR, power: 44000 }, front: 0.54, gears: [14.3, 8.5, 5.7, 3.9] }
+/** 850 kg and 44 kW as sold, with a driver. The balance is a guess. The gears are its three-speed automatic, with a guessed 3.9 axle and converter. */
+export const MAZDA_SPECS: Specs = { size: MAZDA, mass: 925, engine: { ...FOUR, power: 44000 }, front: 0.54, gears: [9.59, 5.69, 3.9], converter: 2 }
 
 export function buildMazda(material: (role: Role) => THREE.Material) {
   const FRONT = 1.96, BACK = FRONT - MAZDA.length

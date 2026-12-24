@@ -26,6 +26,8 @@ export interface Specs {
   grip?: number
   /** Turns of the engine for one turn of the wheels, gear by gear. */
   gears: number[]
+  /** How many times harder the torque converter of an automatic pulls at a standstill. It fades as the wheels catch up with the engine. */
+  converter?: number
 }
 /** What the driver does: gas and brake from 0 to 1, steer from -1 (right) to 1 (left). */
 export interface Controls { gas: number; brake: number; steer: number; handbrake: boolean; /** Pressed, the engine turns freely. */ clutch?: boolean }
@@ -159,7 +161,7 @@ export class Drive {
 
   /** Force of the engine at the tyres, and how heavy the tyres and the engine are to spin up. Changes gear by itself. */
   private drive(go: number, backwards: boolean, pressed = false, held = false) {
-    const { engine, size: { wheel: radius }, gears } = this.specs, { power, tuned, idle, clutch, peak, down, up, heavy } = engine, ratio = gears[this.gear], share = DRIVE * tuned * power / (peak * torque(engine, peak))
+    const { engine, size: { wheel: radius }, gears, converter = 1 } = this.specs, { power, tuned, idle, clutch, peak, down, up, heavy } = engine, ratio = gears[this.gear], share = DRIVE * tuned * power / (peak * torque(engine, peak))
     const tied = Math.max(Math.abs(this.rear) / radius * ratio, go ? clutch : idle)
     this.open = pressed || (this.open && this.engine !== tied)
     this.engine = pressed ? toward(this.engine, idle + go * (up - idle), REV * STEP) : this.open ? toward(this.engine, tied, DUMP * STEP) : tied
@@ -170,7 +172,8 @@ export class Drive {
       const to = this.engine > up && !held && this.gear < gears.length - 1 ? 1 : this.gear > 0 && this.kept <= 0 && (this.engine < down || (go && this.engine <= clutch)) ? -1 : 0
       if (to) { this.gear += to; this.changing = CHANGE }
     }
-    const pull = go && this.open && this.engine > tied ? BITE : go * torque(engine, this.engine)
+    const extra = 1 + (converter - 1) * Math.max(1 - Math.abs(this.rear) / radius * ratio / clutch, 0)
+    const pull = extra * (go && this.open && this.engine > tied ? BITE : go * torque(engine, this.engine))
     const force = this.changing > 0 || pressed ? 0 : pull * share * ratio / radius
     return [force, ((pressed ? 0 : heavy) * ratio ** 2 + WHEELS) / radius ** 2]
   }

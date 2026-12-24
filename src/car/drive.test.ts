@@ -23,7 +23,7 @@ const start = (specs: typeof STARLET_SPECS, kmh: number) => {
   return { car, run }
 }
 
-it.each([['Starlet', STARLET_SPECS, 7.7, 15], ['Mazda', MAZDA_SPECS, 10.8, 15], ['El Camino', ELCAMINO_SPECS, 6, 15], ['Alpine', ALPINE_SPECS, 4.9, 8]] as const)('the %s goes, stops, turns and slides as it should', (_, specs, seconds, slides) => {
+it.each([['Starlet', STARLET_SPECS, 7.7, 15], ['Mazda', MAZDA_SPECS, 11.1, 15], ['El Camino', ELCAMINO_SPECS, 6, 15], ['Alpine', ALPINE_SPECS, 4.9, 8]] as const)('the %s goes, stops, turns and slides as it should', (_, specs, seconds, slides) => {
   const go = start(specs, 0)
   go.run(seconds, { gas: 1 })
   expect(Math.abs(go.car.ahead * 3.6 - 100)).toBeLessThan(5)
@@ -54,6 +54,17 @@ it('spins the wheels of the Starlet through first gear and into second', () => {
   expect(spun[1]).toBeGreaterThan(0.03)
   expect(spun[1]).toBeLessThan(1)
   expect(spun[2]).toBe(0)
+})
+
+it('the Mazda is an automatic with three speeds', () => {
+  const { car, run } = start(MAZDA_SPECS, 0)
+  run(30, { gas: 1 })
+  expect(car.gear).toBe(2)
+  car.shift(1)
+  expect(car.gear).toBe(2)
+  // Its converter doubles the pull at a standstill, and does nothing once the wheels have caught up.
+  const pull = (rear: number, gear: number) => { Object.assign(car, { ahead: rear, rear, gear, changing: -1, kept: 1, open: false }); return car['drive'](1, false)[0] }
+  expect(pull(0, 0) / pull(10.1, 0)).toBeCloseTo(2, 1)
 })
 
 it('stands still with nobody touching it, and backs up on the brake pedal', () => {

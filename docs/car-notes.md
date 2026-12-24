@@ -75,10 +75,15 @@ The aim is real behaviour that is easy to live with. Weight, power, gears, weigh
 |---|---|---|---|---|
 | Weight without driver | 700 kg, Toyota | 850 kg, a [listing](https://www.autotrader.com.au/mazda/808/dimensions/1977) for the Super Deluxe | 1,470 kg, motor-car.net, with the 305 V8 it could be bought with | 1,103 kg, [auto-data](https://www.auto-data.net/en/alpine-a110-2017-1.8-252hp-automatic-32274) |
 | Power as sold | 72 PS, Toyota | 44 kW, an Australian listing for the 1.3 | 355 hp (265 kW), [GM](https://www.eecis.udel.edu/~davis/z28/zz4/zz4.pdf) | 252 hp (185 kW), Goo-net |
-| 0 to 100 km/h in the model | about 7.7 s | about 10.8 s | about 6 s | about 4.9 s. Alpine says 4.5 |
+| 0 to 100 km/h in the model | about 7.7 s | about 11.1 s | about 6 s | about 4.9 s. Alpine says 4.5 |
 | Top speed in the model | 177 km/h | 165 km/h | 271 km/h, surely too high | about 236 km/h |
 
-The two small engines get 1.4 times their real power (`tuned`), because the real ones would crawl up these hills. One listing gives 12.9 s for a 1.3 Starlet of 1983. The gears and the balance of both are guesses. The V8 has its real power.
+The two small engines get 1.4 times their real power (`tuned`), because the real ones would crawl up these hills. One listing gives 12.9 s for a 1.3 Starlet of 1983. The balance of both and the gears of the Starlet are guesses. The V8 has its real power.
+
+More about the Mazda:
+
+- **Automatic with three speeds.** It is taken to be the JATCO 3N71B, listed for the [808](https://www.wikiwand.com/en/articles/Jatco_3N71_transmission), with 2.458, 1.458 and 1. The 3.9 axle is a guess: no source found.
+- **Converter.** It doubles the pull at a standstill, and that fades until the wheels catch up with the engine at about 3,150 rpm. Both numbers are guesses.
 
 More about the El Camino:
 
