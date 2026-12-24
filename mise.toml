@@ -11,7 +11,7 @@ sources = ["package.json", "pnpm-lock.yaml"]
 outputs = ["node_modules/.modules.yaml"]
 
 [tasks.dev]
-description = "Start the demo on a local dev server"
+description = "Start the game on a local dev server"
 depends = ["install"]
 run = "pnpm dev"
 
@@ -21,7 +21,7 @@ depends = ["install"]
 run = "pnpm build"
 
 [tasks.test]
-description = "Check the road geometry and types"
+description = "Check the road, driving, sound and types"
 depends = ["install"]
 run = ["pnpm test", "pnpm check"]
 

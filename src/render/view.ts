@@ -22,9 +22,9 @@ export class View {
   private aoTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false })
   private image = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })
   /** Shadows round the camera: sharp ones close by, coarse ones further out. */
-  private shadows = [32, 220].map(half => {
-    const target = new THREE.WebGLRenderTarget(2048, 2048, { depthTexture: new THREE.DepthTexture(2048, 2048, THREE.FloatType) })
-    return { half, target, camera: new THREE.OrthographicCamera(-half, half, half, -half, 0, 900), at: vec(1e9, 0, 0) }
+  private shadows = [[32, 4096], [220, 2048]].map(([half, size]) => {
+    const target = new THREE.WebGLRenderTarget(size, size, { depthTexture: new THREE.DepthTexture(size, size, THREE.FloatType) })
+    return { half, size, target, camera: new THREE.OrthographicCamera(-half, half, half, -half, 0, 900), at: vec(1e9, 0, 0) }
   })
   private shadowMaterial = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: shadowVertex, fragmentShader: shadowFragment, uniforms: { uEye: { value: this.camera.position } }, side: THREE.DoubleSide })
   private sun = vec(-0.5, 0.72, 0.62).normalize()
@@ -67,6 +67,13 @@ export class View {
     return m
   }
 
+  /** Sets the angle of view, in degrees from top to bottom. */
+  zoom(fov: number) {
+    if (this.camera.fov === fov) return
+    this.camera.fov = fov
+    this.camera.updateProjectionMatrix()
+  }
+
   private resize() {
     const { clientWidth: w, clientHeight: h } = this.canvas, px = Math.min(devicePixelRatio, 2) * this.detail
     this.renderer.setPixelRatio(px)
@@ -82,7 +89,7 @@ export class View {
   private castShadows() {
     this.scene.overrideMaterial = this.shadowMaterial
     this.shadows.forEach((shadow, i) => {
-      const { half, target, camera, at } = shadow, eye = this.camera.position
+      const { half, size, target, camera, at } = shadow, eye = this.camera.position
       // The coarse ones hold still until the camera has moved on a good way.
       if (i && at.distanceTo(eye) < 30) return
       at.copy(eye)
@@ -90,7 +97,7 @@ export class View {
       camera.lookAt(eye)
       camera.updateMatrixWorld()
       // Moves in whole texels, or the edges of shadows would crawl.
-      const texel = 2 * half / 2048, p = camera.position.clone().applyMatrix4(new THREE.Matrix4().extractRotation(camera.matrixWorldInverse))
+      const texel = 2 * half / size, p = camera.position.clone().applyMatrix4(new THREE.Matrix4().extractRotation(camera.matrixWorldInverse))
       camera.translateX(-(p.x % texel)).translateY(-(p.y % texel))
       camera.updateMatrixWorld()
       this.shared[i ? 'uFar' : 'uNear'].value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)

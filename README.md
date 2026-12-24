@@ -1,17 +1,31 @@
 # Alcofra Rally
 
-The mountain road from Alcofra to Varzielas in Portugal, drawn from open map data: 9.5 km, from 455 to 813 m up. For now it is a demo that travels the road from end to end while you look around. There is no car yet.
+The mountain road from Alcofra to Varzielas in Portugal, drawn from open map data: 9.5 km, from 455 to 813 m up. Pick one of two small cars from the seventies and drive it, or watch the road go by. It is a demo: one road, no timer, no opponents and no damage.
 
 ![Rock cutting at 8.2 km](docs/road.jpg)
 
 ```sh
-mise run dev     # install if needed, then start the demo on a local server
-mise run test    # road geometry tests and type checks
+mise run dev     # install if needed, then start the game on a local server
+mise run test    # tests of the road, the driving and the sound, and type checks
 mise run build   # build the static site in dist/
 mise run bake    # rebuild public/data from the open data (needs uv, downloads about 300 MB once)
 ```
 
-Drag to look around. Space drives and pauses, the left and right arrow keys move along the road, and the long slider jumps anywhere.
+Press `?` at any time for the controls. In the menu the left and right arrows pick the car and Enter starts.
+
+| Key | Driving |
+|---|---|
+| Arrows | gas, brake (and reverse), steer |
+| Space | handbrake |
+| L | lights |
+| Right click and drag | look round; the camera goes back by itself, sooner the faster you drive |
+| R | back on the road, or from the start again once you reach the end |
+| M | sound on or off |
+| Esc | menu, where the drive waits for you |
+
+The ` key opens a hidden menu for trying things out. For now it switches between two cameras.
+
+**Watch the road** in the menu travels it without a car. Drag to look around. Space plays and pauses, the left and right arrow keys move along the road, and the long slider jumps anywhere.
 
 ## How close it is
 
@@ -23,7 +37,7 @@ Drag to look around. Space drives and pauses, the left and right arrow keys move
 
 Height is the weak spot. The open 30 m heights include tree tops, so they are pulled towards the official 25 m contours. The 4 m comes from testing that on contours left out of it. Hills and long slopes are right, but short dips, crests and the tilt of the tarmac in bends are missing. Portugal's laser survey (50 cm) covers the whole road and would fix this, but downloading it needs a free account at the [DGT data centre](https://cdd.dgterritorio.gov.pt).
 
-Walls, barriers, signs, cuttings and road markings are placed by eye from [notes](docs/road-notes.md) taken every 200 m. Trees stand where the land cover map and the aerial photo show woods, not one by one. Building outlines come from the photo. The ones by the road in the villages have the walls and number of floors seen from the road. The height and windows of the rest are made up. Side roads follow OpenStreetMap for up to 800 m and are only there to look at.
+Walls, barriers, signs, cuttings and road markings are placed by eye from [notes](docs/road-notes.md) taken every 200 m. Trees stand where the land cover map and the aerial photo show woods, not one by one. Building outlines come from the photo. The ones by the road in the villages have the walls and number of floors seen from the road. The height and windows of the rest are made up. Side roads follow OpenStreetMap for up to 800 m and are only there to look at: the car is stopped at their mouths.
 
 ## Data
 
@@ -38,4 +52,7 @@ Street View was only looked at. Nothing in the project is copied or measured fro
 - `tools/` turns the open data into `public/data`. `all.py` lists the steps in order.
 - `src/road.ts` is the line of the road: position, direction and width at any distance.
 - `src/world/` builds the scene. `roadside.ts` holds everything placed by eye.
+- `src/world/land.ts` is the road as the car feels it: height, grip, and what stands in the way.
+- `src/car/` is the cars, how they drive and how they sound, see [notes](docs/car-notes.md).
+- `src/App.svelte` joins it all, with `Menu.svelte`, `Track.svelte` (the map) and `Dash.svelte`.
 - `src/render/` draws it: flat colours, ink outlines and shadows.

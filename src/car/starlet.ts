@@ -8,7 +8,7 @@ import type { Specs } from './drive'
 /** Toyota Starlet KP61, 3-door, with the last of its three fronts. Where the numbers come from is in docs/car-notes.md. */
 export const STARLET: Size = { length: 3.725, width: 1.525, height: 1.37, wheelbase: 2.3, front: 1.29, rear: 1.275, wheel: 0.281, tyre: 0.165 }
 /** 700 kg and 72 PS as sold, with a driver. The balance and the gears are guesses. */
-export const STARLET_SPECS: Specs = { mass: 775, power: 53000, wheelbase: STARLET.wheelbase, radius: STARLET.wheel, front: 0.53, gears: [14.8, 8.7, 5.6, 3.9, 3.4] }
+export const STARLET_SPECS: Specs = { size: STARLET, mass: 775, power: 53000, front: 0.53, gears: [14.8, 8.7, 5.6, 3.9, 3.4] }
 
 export function buildStarlet(material: (role: Role) => THREE.Material) {
   const FRONT = 1.845, BACK = FRONT - STARLET.length

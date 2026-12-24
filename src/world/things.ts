@@ -14,6 +14,17 @@ export interface Things {
 }
 
 const PIECE = 200
+/** How much longer and deeper the roof of a house is than its walls. */
+export const EAVES = 0.7
+/** How far from the edge of the tarmac each stands, and half its thickness. The car runs into them there, see land.ts. */
+export const BARRIER = { out: 0.75, half: 0.035 }, WALL = { out: 1.55, half: 0.2 }
+
+/** The parts of a stretch that are left when the mouths of side roads are kept open. */
+export function open<T extends Along>(stretch: T, mouths: Mouth[]): T[] {
+  const { from, to, side } = stretch, gap = mouths.find(m => (m[2] === 1) === (side === 'left') && m[0] - 1 < to && m[1] + 1 > from)
+  if (!gap) return [stretch]
+  return [...(gap[0] - 1 > from ? open({ ...stretch, to: gap[0] - 1 }, mouths) : []), ...(gap[1] + 1 < to ? open({ ...stretch, from: gap[1] + 1 }, mouths) : [])]
+}
 
 /** A bar with a square section that follows a list of points. */
 export function rail(points: THREE.Vector3[], width: number, height: number) {
@@ -53,19 +64,13 @@ export function buildThings(road: Road, { mouths, houses, lines, turbines }: Thi
   }
   const crossed = (s: number, side: Along['side']) => mouths.find(m => (m[2] === 1) === (side === 'left') && s > m[0] - 1 && s < m[1] + 1)
   /** Calls `draw` for each step of a stretch, leaving the mouths of side roads open. */
-  const along = ({ from, to, side }: Along, step: number, draw: (a: number, b: number, side: Along['side'], kit: Kit) => void) => {
-    const gap = mouths.find(m => (m[2] === 1) === (side === 'left') && m[0] - 1 < to && m[1] + 1 > from)
-    if (gap) {
-      if (gap[0] - 1 > from) along({ from, to: gap[0] - 1, side }, step, draw)
-      if (gap[1] + 1 < to) along({ from: gap[1] + 1, to, side }, step, draw)
-      return
-    }
+  const along = (stretch: Along, step: number, draw: (a: number, b: number, side: Along['side'], kit: Kit) => void) => open(stretch, mouths).forEach(({ from, to, side }) => {
     const count = Math.max(1, Math.round((to - from) / step))
     for (let i = 0; i < count; i++) {
       const a = from + (to - from) * i / count, b = from + (to - from) * (i + 1) / count, p = road.at(a)
       draw(a, b, side, kitAt(p.x, p.z))
     }
-  }
+  })
   const run = (a: number, b: number, side: Along['side'], out: number, up: number) => Array.from({ length: Math.ceil((b - a) / 2) + 1 }, (_, i, ) => beside(Math.min(a + i * 2, b), side, out, up))
   const wires = new Kit()
   const wire = (a: THREE.Vector3, b: THREE.Vector3) => {
@@ -74,12 +79,12 @@ export function buildThings(road: Road, { mouths, houses, lines, turbines }: Thi
   }
 
   for (const barrier of BARRIERS) along(barrier, 20, (a, b, side, kit) => {
-    kit.add('metal', rail(run(a, b, side, 0.75, 0.45), 0.07, 0.3), { id: 0.4 })
+    kit.add('metal', rail(run(a, b, side, BARRIER.out, 0.45), 2 * BARRIER.half, 0.3), { id: 0.4 })
     for (let s = a; s < b; s += 4) { const p = beside(s, side, 0.83, 0.25); kit.box('metal', [0.1, 0.95, 0.1], [p.x, p.y, p.z], { tint: 0.85 }) }
   })
   for (const wall of WALLS) along(wall, 12, (a, b, side, kit) => {
-    kit.add(wall.role, rail(run(a, b, side, 1.55, -1), 0.4, 1 + wall.height), { id: 0.6 })
-    if (wall.role === 'plaster') kit.add('granite', rail(run(a, b, side, 1.55, wall.height), 0.5, 0.1))
+    kit.add(wall.role, rail(run(a, b, side, WALL.out, -1), 2 * WALL.half, 1 + wall.height), { id: 0.6 })
+    if (wall.role === 'plaster') kit.add('granite', rail(run(a, b, side, WALL.out, wall.height), 0.5, 0.1))
   })
   for (const gutter of GUTTERS) along(gutter, 30, (a, b, side, kit) => kit.add('granite', rail(run(a, b, side, 0.35, -0.08), 0.55, 0.12), { id: 0.7, tint: 1.08 }))
   for (const hedge of HEDGES) along(hedge, 1.1, (a, _, side, kit) => {
@@ -134,7 +139,7 @@ export function buildThings(road: Road, { mouths, houses, lines, turbines }: Thi
     const kit = kitAt(x, z), tall = storeys ? storeys * 2.7 + 0.4 : !kind ? 5 : length * depth > 85 && rnd.next() < 0.6 ? 5.6 : length * depth < 45 ? 2.4 : 3.1, stone = rnd.next() < (kind === 1 && length * depth < 90 ? 0.35 : 0.1)
     const face = new THREE.Matrix4().makeRotationY(angle).setPosition(x, high, z), id = rnd.next(), wall: Role = seen === 'mixed' ? 'plaster' : seen ?? (stone ? 'granite' : 'plaster'), tint = rnd.between(0.9, 1.03)
     const add = (role: Role, g: THREE.BufferGeometry, look = {}) => kit.add(role, g.applyMatrix4(face), look)
-    const base = high - low + 0.6, rise = Math.min(2.4, depth * 0.24), w = length - 0.7, d = depth - 0.7
+    const base = high - low + 0.6, rise = Math.min(2.4, depth * 0.24), w = length - EAVES, d = depth - EAVES
     add(wall, new THREE.BoxGeometry(w, tall + base, d).translate(0, (tall - base) / 2, 0), { id, tint })
     if (seen === 'mixed') add('granite', new THREE.BoxGeometry(w + 0.12, 2.8 + base, d + 0.12).translate(0, (2.8 - base) / 2, 0), { id: id + 0.3 })
     const gable = new THREE.Shape([new THREE.Vector2(-d / 2, 0), new THREE.Vector2(d / 2, 0), new THREE.Vector2(0, rise * (d / depth))])

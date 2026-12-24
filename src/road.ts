@@ -27,6 +27,13 @@ export class Road {
     return { x: x.value, y: y.value, z: z.value, bank: mix(3), width: mix(4), dx: x.slope / flat, dz: z.slope / flat, grade: y.slope / flat }
   }
 
+  /** Where a point is along the road, and how far to the left of it. Looks near `s` only, so give it the last answer. */
+  near(x: number, z: number, s: number) {
+    for (let i = 0; i < 4; i++) { const p = this.at(s); s = Math.min(Math.max(s + (x - p.x) * p.dx + (z - p.z) * p.dz, 0), this.length) }
+    const at = this.at(s)
+    return { s, u: (x - at.x) * at.dz - (z - at.z) * at.dx, at }
+  }
+
   /** The point `u` metres to the left of the centre at `s`, on the surface. */
   beside(s: number, u: number) {
     const p = this.at(s)

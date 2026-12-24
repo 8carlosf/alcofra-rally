@@ -144,14 +144,19 @@ function boulder() {
   return new Kit().add('rock', gone(g), { id: 0.3 }).merge()
 }
 
+/** Thickness of the trunks of the first kinds, which are the trees, from the middle out. */
+export const TRUNKS = [0.2, 0.22, 0.2, 0.2, 0.36]
+/** Kind and size of a plant, from the last of its four numbers. */
+export const plantOf = (n: number) => ({ kind: Math.floor(n), size: (n % 1) * 2.5 })
+
 type Parts = (readonly [Role, THREE.BufferGeometry])[]
 /** By level of detail: close, middle, far, very far. The order matches the numbers in tools/bake.py. Null is not drawn. */
 const KINDS: ((level: number) => Parts | null)[] = [
-  level => tree(11, { leaf: 'eucalyptus', bark: 'pale', height: 15, trunk: 0.2, low: 6.5, high: 15, out: 2, clump: 1.5, count: 9, squash: 0.95, leafSize: 0.34, droop: 0.9 }, level),
-  level => tree(23, { leaf: 'pine', bark: 'bark', height: 12, trunk: 0.22, low: 6, high: 12, out: 2, clump: 1.6, count: 7, squash: 0.62, leafSize: 0.3 }, level),
-  level => tree(37, { leaf: 'oak', bark: 'bark', height: 7, trunk: 0.2, low: 2.2, high: 7, out: 2.1, clump: 1.6, count: 9, squash: 0.85, leafSize: 0.24 }, level),
-  level => tree(43, { leaf: 'olive', bark: 'bark', height: 4, trunk: 0.2, low: 1.7, high: 3.8, out: 1.2, clump: 0.95, count: 6, squash: 0.85, leafSize: 0.17 }, level),
-  level => tree(59, { leaf: 'oak', bark: 'cork', height: 9, trunk: 0.36, low: 4.6, high: 9, out: 2.8, clump: 1.7, count: 9, squash: 0.75, leafSize: 0.22 }, level),
+  level => tree(11, { leaf: 'eucalyptus', bark: 'pale', height: 15, trunk: TRUNKS[0], low: 6.5, high: 15, out: 2, clump: 1.5, count: 9, squash: 0.95, leafSize: 0.34, droop: 0.9 }, level),
+  level => tree(23, { leaf: 'pine', bark: 'bark', height: 12, trunk: TRUNKS[1], low: 6, high: 12, out: 2, clump: 1.6, count: 7, squash: 0.62, leafSize: 0.3 }, level),
+  level => tree(37, { leaf: 'oak', bark: 'bark', height: 7, trunk: TRUNKS[2], low: 2.2, high: 7, out: 2.1, clump: 1.6, count: 9, squash: 0.85, leafSize: 0.24 }, level),
+  level => tree(43, { leaf: 'olive', bark: 'bark', height: 4, trunk: TRUNKS[3], low: 1.7, high: 3.8, out: 1.2, clump: 0.95, count: 6, squash: 0.85, leafSize: 0.17 }, level),
+  level => tree(59, { leaf: 'oak', bark: 'cork', height: 9, trunk: TRUNKS[4], low: 4.6, high: 9, out: 2.8, clump: 1.7, count: 9, squash: 0.75, leafSize: 0.22 }, level),
   level => level > 1 ? null : shrub(61, 'bush', 1.7, 1.9, level, 0.22),
   level => level > 1 ? null : shrub(67, 'heather', 0.9, 1.5, level, 0.12),
   level => level > 1 ? null : fan(73, 'bracken', 26, 1.15, 0.24, 0.8),
@@ -169,7 +174,7 @@ export function buildPlants(data: Float32Array, scene: THREE.Scene, material: (r
   const rnd = new Random(97), at = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = vec(0, 1, 0), place = vec(0, 0, 0), size = vec(0, 0, 0)
   const matrices = new Float32Array(data.length * 4)
   for (let i = 0; i < data.length; i += 4) {
-    const s = (data[i + 3] % 1) * 2.5
+    const s = plantOf(data[i + 3]).size
     at.compose(place.set(data[i], data[i + 1], data[i + 2]), turn.setFromAxisAngle(up, rnd.next() * 6.28), size.set(s, s * rnd.between(0.85, 1.2), s)).toArray(matrices, i * 4)
   }
   const layer = (width: number, details: number[]) => {
@@ -178,7 +183,7 @@ export function buildPlants(data: Float32Array, scene: THREE.Scene, material: (r
       const key = `${Math.floor(data[i] / width)},${Math.floor(data[i + 2] / width)}`
       let tile = tiles.get(key)
       if (!tile) tiles.set(key, tile = KINDS.map(() => []))
-      tile[Math.floor(data[i + 3])].push(i)
+      tile[plantOf(data[i + 3]).kind].push(i)
     }
     return [...tiles].map(([key, kinds]) => {
       const [x, z] = key.split(',').map(k => (Number(k) + 0.5) * width), levels = details.map(() => new THREE.Group()), bounds = new THREE.Box3(), sphere = new THREE.Sphere()

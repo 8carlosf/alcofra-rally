@@ -1,8 +1,10 @@
+import type { Land } from '../world/land'
+import type { Size } from './body'
 import type { Moves } from './car'
 
-/** What the physics needs to know about a car: kg with the driver, watts of the engine as sold, metres. */
+/** What the physics needs to know about a car: kg with the driver, watts of the engine as sold. */
 export interface Specs {
-  mass: number; power: number; wheelbase: number; radius: number
+  size: Size; mass: number; power: number
   /** Share of the weight on the front wheels at rest. */
   front: number
   /** Turns of the engine for one turn of the wheels, gear by gear. */
@@ -16,6 +18,10 @@ const G = 9.81
 const TUNED = 1.4
 /** Tyre grip, about a fifth better than a good road tyre of the time. */
 const GRIP = 1.1
+/** Off the tarmac: share of the grip that is lost, and how much of the weight drags. */
+const LOOSE = 0.4, SOFT = 0.1
+/** Running into something: how much of the speed comes back, and how much scraping along it slows. */
+const BOUNCE = 0.2, SCRAPE = 0.25
 /** Height of the weight, air and rolling drag, share of the power that reaches the road. */
 const HEIGHT = 0.5, AIR = 0.47, ROLLING = 0.014, DRIVE = 0.85
 /** Engine speeds in radians a second: most power, change up, change down, and the least while the clutch slips. */
@@ -37,7 +43,8 @@ const torque = (engine: number) => engine > UP + 30 ? 0 : 1 - 0.35 * ((engine - 
 /**
  * Driving that follows real weight, power, gears, weight transfer and tyre slip, with help on top: the car turns
  * its wheels into a slide by itself, and resists spinning round.
- * shortcut: the ground is flat and all tarmac, upgrade when the car goes on the road.
+ * Without land the ground is flat and all tarmac.
+ * shortcut: the wheels never leave the ground, upgrade when crests should make the car jump.
  */
 export class Drive {
   x = 0; z = 0
@@ -47,6 +54,12 @@ export class Drive {
   ahead = 0; left = 0; turn = 0
   /** From 0, and radians a second. */
   gear = 0; engine = 0
+  /** Height, rise per metre forwards and to the left, and how far the wheels must move from flat to all touch the ground. */
+  y = 0; grade = 0; lean = 0; twist = 0
+  /** How loose the ground is under the front and the rear wheels, from 0 to 1. */
+  loose: [front: number, rear: number] = [0, 0]
+  /** Speed into something it ran into since the last update. */
+  hit = 0
   private steer = 0
   private pull = { ahead: 0, left: 0 }
   /** Speed of the rear tyres where they touch the road. */
@@ -54,22 +67,68 @@ export class Drive {
   private skid: [number, number] = [0, 0]
   private changing = 0
   private rest = 0
-  constructor(private specs: Specs) {}
+  constructor(private specs: Specs, private land?: Land) {}
+
+  /** Puts the car somewhere, standing still. */
+  put(x: number, z: number, heading: number) {
+    Object.assign(this, { x, z, heading, ahead: 0, left: 0, turn: 0, gear: 0, engine: 0, steer: 0, rear: 0, pull: { ahead: 0, left: 0 }, skid: [0, 0] })
+    this.stand()
+  }
+
+  /** Feels the ground under each wheel. */
+  private stand() {
+    if (!this.land) return
+    const { wheelbase, front, rear } = this.specs.size, s = Math.sin(this.heading), c = Math.cos(this.heading)
+    const [fl, fr, rl, rr] = [[wheelbase, front], [wheelbase, -front], [-wheelbase, rear], [-wheelbase, -rear]].map(([f, l]) => this.land!.under(this.x + (s * f + c * l) / 2, this.z + (c * f - s * l) / 2))
+    this.y = (fl.y + fr.y + rl.y + rr.y) / 4
+    this.grade = (fl.y + fr.y - rl.y - rr.y) / 2 / wheelbase
+    this.lean = (fl.y + rl.y - fr.y - rr.y) / (front + rear)
+    this.twist = (fl.y - fr.y - rl.y + rr.y) / 4
+    this.loose = [(fl.loose + fr.loose) / 2, (rl.loose + rr.loose) / 2]
+  }
+
+  /** Keeps the car, a row of circles, out of solid things: moves and turns it clear, and takes away the speed into them. */
+  private collide() {
+    if (!this.land) return
+    const { size: { width, length, wheelbase }, mass, front } = this.specs, r = width / 2, spin = mass * wheelbase ** 2 * front * (1 - front), end = length / 2 - r
+    for (const solid of this.land.solids(this.x, this.z)) for (const o of [end, -end, end / 3, -end / 3]) {
+      const s = Math.sin(this.heading), c = Math.cos(this.heading), x = this.x + s * o, z = this.z + c * o, lx = solid.bx - solid.ax, lz = solid.bz - solid.az
+      const t = clamp(((x - solid.ax) * lx + (z - solid.az) * lz) / (lx * lx + lz * lz || 1), 0, 1), dx = x - solid.ax - lx * t, dz = z - solid.az - lz * t, far = Math.hypot(dx, dz) || 1e-6, deep = r + solid.r - far
+      if (deep <= 0) continue
+      const nx = dx / far, nz = dz / far, ax = s * o - nx * r, az = c * o - nz * r
+      // How easily a push along a direction moves the point that touches.
+      const give = (px: number, pz: number) => 1 / mass + (az * px - ax * pz) ** 2 / spin
+      const push = (px: number, pz: number, j: number) => {
+        const wx = px * j / mass, wz = pz * j / mass
+        this.ahead += wx * s + wz * c; this.left += wx * c - wz * s; this.turn += (az * px - ax * pz) * j / spin
+      }
+      const speed = (px: number, pz: number) => (this.ahead * s + this.left * c + this.turn * az) * px + (this.ahead * c - this.left * s - this.turn * ax) * pz
+      const clear = deep / give(nx, nz)
+      this.x += nx * clear / mass; this.z += nz * clear / mass; this.heading += (az * nx - ax * nz) * clear / spin
+      const into = -speed(nx, nz)
+      if (into <= 0) continue
+      const j = into * (1 + (into > 1 ? BOUNCE : 0)) / give(nx, nz), along = speed(-nz, nx)
+      push(nx, nz, j)
+      push(-nz, nx, clamp(-along / give(-nz, nx), -SCRAPE * j, SCRAPE * j))
+      this.hit = Math.max(this.hit, into)
+    }
+  }
 
   /** Moves the car on by dt seconds. Returns what the picture of the car needs. */
   update(dt: number, controls: Controls, lights = false): Moves {
     this.rest += Math.min(dt, 0.1)
+    this.hit = 0
     while (this.rest >= STEP) { this.rest -= STEP; this.step(controls) }
     const back = this.ahead < -0.1
     return {
-      speed: this.ahead, rear: this.rear, steer: this.steer, ahead: this.pull.ahead, left: this.pull.left, skid: this.skid,
+      speed: this.ahead, rear: this.rear, steer: this.steer, ahead: this.pull.ahead, left: this.pull.left, skid: this.skid, twist: this.twist,
       gas: back ? controls.brake : controls.gas, brake: back ? controls.gas > 0 : controls.brake > 0 && this.ahead > 0.1, lights,
     }
   }
 
   /** Force of the engine at the tyres, and how heavy the tyres and the engine are to spin up. Changes gear by itself. */
   private drive(go: number, backwards: boolean) {
-    const { power, radius, gears } = this.specs, ratio = gears[this.gear], share = DRIVE * TUNED * power / (PEAK * torque(PEAK))
+    const { power, size: { wheel: radius }, gears } = this.specs, ratio = gears[this.gear], share = DRIVE * TUNED * power / (PEAK * torque(PEAK))
     this.engine = Math.max(Math.abs(this.rear) / radius * ratio, go ? CLUTCH : 90)
     this.changing -= STEP
     if (backwards) this.gear = 0
@@ -82,13 +141,15 @@ export class Drive {
   }
 
   private step({ gas, brake, steer, handbrake }: Controls) {
-    const { mass, wheelbase: L, front } = this.specs, u = this.ahead, v = this.left, speed = Math.hypot(u, v)
+    this.stand()
+    const { mass, size: { wheelbase: L }, front } = this.specs, u = this.ahead, v = this.left, speed = Math.hypot(u, v)
     // Distances from the weight to the axles, and the load on each. It moves back under gas and forward under braking.
     const a = L * (1 - front), b = L * front, shift = clamp(mass * this.pull.ahead * HEIGHT / L, -0.4 * mass * G * front, 0.4 * mass * G * front)
-    const gripF = GRIP * (mass * G * front - shift), gripR = GRIP * STEADY * (mass * G * (1 - front) + shift)
+    const [looseF, looseR] = this.loose, holds = GRIP * (1 - LOOSE * looseF)
+    const gripF = holds * (mass * G * front - shift), gripR = GRIP * (1 - LOOSE * looseR) * STEADY * (mass * G * (1 - front) + shift)
 
     // The front wheels turn quickly, a little further than the grip allows at this speed, and into a slide by themselves.
-    const most = Math.min(0.6, Math.atan(L * GRIP * G / Math.max(u * u, 1)) + EAGER)
+    const most = Math.min(0.6, Math.atan(L * holds * G / Math.max(u * u, 1)) + EAGER)
     const drift = u > 3 ? Math.atan2(v, u) : 0, slide = Math.sign(drift) * Math.max(Math.abs(drift) - 0.08, 0)
     this.steer = toward(this.steer, clamp(steer * most + CATCH * slide, -0.7, 0.7), 3.5 * STEP)
 
@@ -111,12 +172,14 @@ export class Drive {
 
     const brakeF = -way * stop * 0.9 * gripF, slipF = Math.atan2(v + a * this.turn, Math.abs(u)) - this.steer * Math.sign(u)
     const pushF = -gripF * Math.sqrt(1 - (brakeF / gripF) ** 2) * tyre(slipF)
-    const onward = (brakeF + alongR - pushF * Math.sin(this.steer) - AIR * u * Math.abs(u) - way * ROLLING * mass * G) / mass
+    const onward = (brakeF + alongR - pushF * Math.sin(this.steer) - AIR * u * Math.abs(u) - way * (ROLLING + SOFT * (looseF + looseR) / 2) * mass * G) / mass
     const across = (pushF * Math.cos(this.steer) + pushR) / mass
     // Help: the turn is drawn gently towards the one the driver asked for, and past 35 degrees of slide the nose is pulled back.
-    const asked = clamp(u * Math.tan(steer * most) / L, -GRIP * G / Math.max(speed, 1), GRIP * G / Math.max(speed, 1))
-    this.ahead += (onward + this.turn * v) * STEP
-    this.left += (across - this.turn * u) * STEP
+    const asked = clamp(u * Math.tan(steer * most) / L, -holds * G / Math.max(speed, 1), holds * G / Math.max(speed, 1))
+    // The hill pulls the car down it, forwards and sideways.
+    const hill = -G / Math.sqrt(1 + this.grade ** 2 + this.lean ** 2)
+    this.ahead += (onward + hill * this.grade + this.turn * v) * STEP
+    this.left += (across + hill * this.lean - this.turn * u) * STEP
     this.turn += ((a * pushF * Math.cos(this.steer) - b * pushR) / (mass * a * b) + CALM * (asked - this.turn) + 12 * Math.sign(drift) * Math.max(Math.abs(drift) - 0.6, 0)) * STEP
 
     // Slip angles mean nothing near standstill, so there the car simply follows its front wheels.
@@ -133,5 +196,6 @@ export class Drive {
     const s = Math.sin(this.heading), c = Math.cos(this.heading)
     this.x += (this.ahead * s + this.left * c) * STEP
     this.z += (this.ahead * c - this.left * s) * STEP
+    this.collide()
   }
 }

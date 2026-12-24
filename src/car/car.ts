@@ -17,6 +17,8 @@ export interface Moves {
   /** How much the front and the rear tyres slide or spin, from 0 to 1. */
   skid?: [front: number, rear: number]
   brake: boolean; lights: boolean
+  /** How far the wheels move up and down from the plane of the car to reach uneven ground. */
+  twist?: number
 }
 export type Lamp = 'head' | 'tail' | 'brake' | 'reverse'
 
@@ -46,7 +48,7 @@ export class Car {
   }
 
   /** Call after `group` has been put in its new place. */
-  update(dt: number, { speed, rear = speed, steer, ahead, left, gas, skid = [0, 0], brake, lights }: Moves) {
+  update(dt: number, { speed, rear = speed, steer, ahead, left, gas, skid = [0, 0], brake, lights, twist = 0 }: Moves) {
     dt = Math.min(dt, 0.05)
     // The body squats, dives and leans out of the bend on its springs. The wheels stay on the ground.
     const { lean, swing, body } = this, most = (a: number) => THREE.MathUtils.clamp(a, -MOST, MOST)
@@ -60,6 +62,7 @@ export class Car {
     this.wheels.forEach((wheel, i) => {
       wheel.rotation.x = (wheel.rotation.x + (i < 2 ? speed : rear) / this.size.wheel * dt) % (2 * Math.PI)
       if (i < 2) wheel.rotation.y = steer
+      wheel.position.y = this.size.wheel + (i === 0 || i === 3 ? twist : -twist)
     })
     this.lamps.head.visible = this.lamps.tail.visible = lights
     this.lamps.brake.visible = brake

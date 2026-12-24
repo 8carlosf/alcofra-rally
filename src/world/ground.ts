@@ -2,6 +2,19 @@ import * as THREE from 'three'
 
 export interface Tiles { length: number; origin: [number, number]; cells: number; tiles: [x: number, z: number, size: number, low: number, range: number][] }
 
+/** Height of the ground as it is drawn: two triangles in each cell. */
+export function groundHeight({ cells, tiles }: Tiles, heights: Uint16Array) {
+  const side = cells + 3
+  let t = 0
+  return (x: number, z: number) => {
+    const inside = ([a, b, size]: Tiles['tiles'][number]) => x >= a && x < a + size && z >= b && z < b + size
+    if (!inside(tiles[t])) t = Math.max(tiles.findIndex(inside), 0)
+    const [a, b, size, low, range] = tiles[t], step = size / cells, i = Math.floor((x - a) / step), j = Math.floor((z - b) / step), f = (x - a) / step - i, g = (z - b) / step - j
+    const h = (i: number, j: number) => low + heights[t * side * side + (j + 1) * side + i + 1] / 65535 * range
+    return f + g < 1 ? h(i, j) + f * (h(i + 1, j) - h(i, j)) + g * (h(i, j + 1) - h(i, j)) : h(i + 1, j + 1) + (1 - f) * (h(i, j + 1) - h(i + 1, j + 1)) + (1 - g) * (h(i + 1, j) - h(i + 1, j + 1))
+  }
+}
+
 /** Tiles of ground: one metre between points at the road, over a hundred on the horizon. The camera never leaves the road, so they never change. */
 export function buildGround({ cells, tiles }: Tiles, heights: Uint16Array, kinds: Uint8Array, material: THREE.Material) {
   const group = new THREE.Group(), side = cells + 3, points = cells + 1

@@ -1,0 +1,99 @@
+import * as THREE from 'three'
+import type { View } from '../render/view'
+import type { Land } from '../world/land'
+import type { Car, Moves } from './car'
+import type { Choice } from './cars'
+import { Drive, type Controls } from './drive'
+
+/** The cameras to choose from: angle of view, metres behind the car and above it, and the point it looks at, ahead of the car and up. */
+export const CAMERAS = [
+  { name: 'Far', fov: 45, behind: 8.4, above: 2.4, ahead: 0, up: 1 },
+  { name: 'Close', fov: 62, behind: 6.2, above: 2.1, ahead: 2, up: 0.9 },
+]
+/** Least height above the ground, and how quickly the camera swings round. */
+const CLEAR = 0.7, SWING = 4
+/** After looking round, the camera goes back this quickly at a standstill, and more for each m/s. */
+const BACK = 0.5, FASTER = 0.12
+/** Where the drive begins, and how far from the end it is over. */
+const START = 8, END = 12
+
+/** One drive along the road: the car, the camera behind it, and the end. */
+export class Ride {
+  readonly drive: Drive
+  readonly car: Car
+  /** Turns of the engine a minute, as the needle and the ear follow them. */
+  revs = 860
+  done = false
+  lights = false
+  moves!: Moves
+  camera = CAMERAS[0]
+  /** The camera is being turned by hand. */
+  held = false
+  /** How far it is turned round the car and up. */
+  private turn = 0
+  private tilt = 0
+  /** Share of its distance the camera keeps, so that it stays out of houses. */
+  private room = 1
+  private angle = 0
+  private climb = 0
+
+  constructor(private view: View, readonly land: Land, choice: Choice) {
+    this.drive = new Drive(choice.specs, land)
+    this.car = choice.build(view.material.bind(view))
+    this.car.group.rotation.order = 'YXZ'
+    view.scene.add(this.car.group, this.car.trail)
+    this.put(START)
+  }
+
+  /** Puts the car on the middle of the road, pointing the right way. Starts again from the beginning once the end is reached. */
+  put(s = this.done ? START : Math.max(this.land.s, START)) {
+    const { x, z, dx, dz, grade } = this.land.road.at(s)
+    this.land.s = s
+    this.done = false
+    this.drive.put(x, z, Math.atan2(dx, dz))
+    this.angle = this.drive.heading
+    this.climb = grade
+    this.turn = this.tilt = 0
+    this.update(0, { gas: 0, brake: 0, steer: 0, handbrake: false })
+  }
+
+  update(dt: number, controls: Controls) {
+    const { drive, car, land } = this, left = land.road.length - land.s
+    this.done ||= left < END
+    // Near the end the car brakes by itself, to stop just short of it.
+    if (drive.ahead > 0.5 && drive.ahead ** 2 > 12 * (left - END + 6)) controls = { ...controls, gas: 0, brake: 1 }
+    else if (this.done && drive.ahead > -0.5) controls = { ...controls, gas: 0, brake: 0, handbrake: true }
+    this.moves = drive.update(dt, controls, this.lights)
+    this.revs += (drive.engine * 30 / Math.PI - this.revs) * Math.min(1, dt * 16)
+    car.group.position.set(drive.x, drive.y, drive.z)
+    car.group.rotation.set(-Math.atan(drive.grade), drive.heading, Math.atan(drive.lean))
+    car.update(dt, this.moves)
+    this.follow(dt)
+  }
+
+  /** Turns the camera round the car by hand: to the left, and up. */
+  look(left: number, up: number) {
+    this.turn = Math.atan2(Math.sin(this.turn + left), Math.cos(this.turn + left))
+    this.tilt = Math.min(Math.max(this.tilt + up, -0.25), 1.1)
+  }
+
+  /** The camera swings round a little late, so slides show, and stays above the ground. */
+  private follow(dt: number) {
+    const { drive, land, view: { camera }, camera: { fov, behind, above, ahead, up } } = this, late = Math.min(1, dt * SWING)
+    this.angle += (drive.heading - this.angle) * late
+    this.climb += (drive.grade - this.climb) * late
+    if (!this.held) { const back = Math.exp(-dt * (BACK + FASTER * Math.abs(drive.ahead))); this.turn *= back; this.tilt *= back }
+    const s = Math.sin(this.angle + this.turn), c = Math.cos(this.angle + this.turn), climb = this.climb * Math.cos(this.turn), rise = above - climb * behind
+    const far = behind * Math.cos(this.tilt) - rise * Math.sin(this.tilt), high = rise * Math.cos(this.tilt) + behind * Math.sin(this.tilt)
+    // Pulls in at once in front of a house, and goes back out gently.
+    const free = land.sight(drive.x, drive.z, drive.x - s * far, drive.z - c * far)
+    this.room = Math.min(free < 1 ? Math.max(free - 0.5 / far, 0.1) : 1, this.room + dt)
+    const x = drive.x - s * far * this.room, z = drive.z - c * far * this.room
+    camera.position.set(x, Math.max(drive.y + high, land.height(x, z) + CLEAR), z)
+    camera.lookAt(drive.x + s * ahead, drive.y + up + climb * ahead, drive.z + c * ahead)
+    this.view.zoom(fov)
+  }
+
+  show(on: boolean) { this.car.group.visible = this.car.trail.visible = on }
+  remove() { this.view.scene.remove(this.car.group, this.car.trail) }
+}

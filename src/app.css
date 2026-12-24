@@ -25,5 +25,7 @@ button:disabled { cursor: default; }
   .card { background: var(--color-paper); border: 2.5px solid var(--color-ink); border-radius: 14px; box-shadow: 0 4px 0 rgb(42 52 64 / .45); }
   .button { background: var(--color-paper); border: 2px solid var(--color-ink); border-radius: 9px; user-select: none; }
   .button:hover:not(:disabled) { filter: brightness(1.06); }
+  .button:disabled { opacity: .7; }
+  .title { color: var(--color-paper); font-weight: 800; font-style: italic; line-height: 1; -webkit-text-stroke: 9px var(--color-ink); paint-order: stroke fill; text-shadow: 0 6px 0 rgb(42 52 64 / .45); }
   .button:active:not(:disabled) { transform: translateY(1px); }
 }

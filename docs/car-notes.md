@@ -53,8 +53,47 @@ The aim is real behaviour that is easy to live with. Weight, power, gears, weigh
 
 Both engines get 1.4 times their real power (`TUNED`), because the real ones would crawl up these hills. One listing gives 12.9 s for a 1.3 Starlet of 1983. The gears and the balance of both cars are guesses.
 
-Not there yet: hills, gravel, bumps, walls and sound.
+Not there yet: jumping over crests, damage, and cars other than these two.
+
+## On the road
+
+`src/world/land.ts` tells the car what is under each wheel and what stands in the way. `ride.ts` puts the car, the camera behind it and the end of the road together.
+
+- **Height.** Each wheel takes its own height from the road, the verge or the ground, and the car pitches and leans to match. Hills pull it down them. The car would also follow the tilt of the tarmac in bends, but the baked road has none: it is flat from side to side everywhere.
+- **Off the tarmac** 40% of the grip is gone, a tenth of the weight drags, and there are bumps of up to 2 cm. Verge, dirt and grass all feel the same.
+- **Solid things** are walls, barriers, houses and tree trunks. The car is a row of four circles that slides along them. Poles, signs, hedges, vines and boulders do not stop it.
+- **How far it can go.** An unseen limit runs at most 8 m from the tarmac. It comes closer at steep banks, and to 1.5 m at the mouth of a side road.
+- **The end.** The car brakes by itself and stops just short of it.
+
+`pilot.ts` drives the whole road by itself in the tests.
+
+What to tune:
+
+| Number | Where | What it does |
+|---|---|---|
+| `GRIP` 1.1 | `drive.ts` | grip on tarmac |
+| `STEADY` 0.99 | `drive.ts` | grip of the rear against the front: lower slides sooner |
+| `CATCH` 0.8, `CALM` 1.5 | `drive.ts` | how much the car helps to hold a slide and to end it |
+| `TUNED` 1.4 | `drive.ts` | power against the real engine |
+| `LOOSE` 0.4, `SOFT` 0.1 | `drive.ts` | grip lost and drag off the tarmac |
+| `BOUNCE` 0.2, `SCRAPE` 0.25 | `drive.ts` | how a wall throws the car back and slows it |
+| `BUMP` 0.02, `FIELD` 8 | `land.ts` | height of the bumps, and how far off the tarmac the car can go |
+| `CAMERAS`, `SWING` | `ride.ts` | the two cameras, and how late they swing round. The ` key switches between them |
+| `BACK` 0.5, `FASTER` 0.12 | `ride.ts` | how quickly the camera goes back after looking round, at a standstill and for each m/s |
+
+## Sound
+
+All of it is made in code: nothing is a recording. `note.ts` builds the engine from how it works, and `sound.ts` mixes that with tyres, gravel, wind and knocks.
+
+| | Starlet, 4K | Mazda, TC |
+|---|---|---|
+| Engine | 1,290 cc, 75 x 73 mm, [pushrods](https://en.wikipedia.org/wiki/Toyota_K_engine), all pipes on one side | 1,272 cc, 73 x 76 mm, [one camshaft in the head](https://en.wikipedia.org/wiki/Mazda_C_engine) |
+| Most power as sold | 5,600 rpm, the same page | [6,000 rpm](https://en.wikipedia.org/wiki/Mazda_Grand_Familia) in Japan |
+| Firing order | [1-3-4-2](https://rollaclub.com/board/topic/334-1978-81-13l-corolla), a forum | [1-3-4-2](https://bestautosplus.blogspot.com/2009/08/specday-tuesday.html), a blog, for a 1300 Familia |
+| Idle | 750 rpm, the same forum. The model idles at 860 | no source found |
+
+From this follow the pitch (a four fires twice a turn), an even beat, the ticking of the Starlet's pushrods and a quieter, slightly deeper Mazda. How long the pipes are, how loud each part is and where the red starts on the rev counter (6,000) are guesses. The sound was not compared with a real car.
 
 ## Looking at them
 
-`pnpm dev --port 5191`, then open `/car.html` or `/car.html?car=mazda`. Arrow keys drive, space is the handbrake, L the lights. Drag to turn, scroll to come closer. The page is not part of the build.
+`mise run dev`, then open `/car.html` or `/car.html?car=mazda` at the address it shows. Arrow keys drive, space is the handbrake, L the lights. Drag to turn, scroll to come closer. The ground there is flat and all tarmac. The page is not part of the build.
