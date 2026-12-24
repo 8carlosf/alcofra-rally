@@ -16,7 +16,7 @@ export interface Things {
 const PIECE = 200
 
 /** A bar with a square section that follows a list of points. */
-function rail(points: THREE.Vector3[], width: number, height: number) {
+export function rail(points: THREE.Vector3[], width: number, height: number) {
   const position: number[] = [], index: number[] = [], side = vec(0, 0, 0)
   points.forEach((p, i) => {
     side.subVectors(points[Math.min(i + 1, points.length - 1)], points[Math.max(i - 1, 0)]).setY(0).normalize()

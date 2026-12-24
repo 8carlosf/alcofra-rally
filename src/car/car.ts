@@ -1,0 +1,111 @@
+import * as THREE from 'three'
+import { vec } from '../world/kit'
+import type { Size } from './body'
+import type { Marks } from './marks'
+
+/** What the car is doing, told to it every frame. Speeds in m/s, accelerations in m/s². */
+export interface Moves {
+  speed: number
+  /** Speed of the rear tyres when it is not the car's own: higher when they spin, 0 when they lock. */
+  rear?: number
+  /** Angle of the front wheels, to the left. */
+  steer: number
+  /** Acceleration forwards (braking is negative) and to the left. */
+  ahead: number; left: number
+  /** From 0 to 1. */
+  gas: number
+  /** How much the front and the rear tyres slide or spin, from 0 to 1. */
+  skid?: [front: number, rear: number]
+  brake: boolean; lights: boolean
+}
+export type Lamp = 'head' | 'tail' | 'brake' | 'reverse'
+
+/** How far the body leans for each m/s², the most it answers to, and how quickly and loosely it springs back. */
+const PITCH = 0.0065, ROLL = 0.0095, MOST = 10, SPRING = 9, DAMPING = 0.4
+/** Height the body leans about. */
+const PIVOT = 0.3
+const PUFFS = 48
+
+/** A car that can be put on the road: `group` is the car, and `trail` (smoke and tyre marks) goes into the scene beside it, to stay behind. */
+export class Car {
+  readonly group = new THREE.Group()
+  readonly trail = new THREE.Group()
+  private lean = { x: 0, z: 0 }
+  private swing = { x: 0, z: 0 }
+  private puffs: { mesh: THREE.Mesh; going: THREE.Vector3; age: number; life: number; size: number }[]
+  private due = 0
+
+  /** The wheels are front left, front right, rear left, rear right. The pipe is where the exhaust ends, on the body. */
+  constructor(readonly body: THREE.Group, readonly wheels: THREE.Group[], readonly lamps: Record<Lamp, THREE.Object3D>, private pipe: THREE.Vector3, puff: THREE.Mesh, private marks: Marks, private size: Size) {
+    this.group.add(body, ...wheels)
+    for (const lamp of Object.values(lamps)) { lamp.visible = false; body.add(lamp) }
+    this.puffs = Array.from({ length: PUFFS }, () => ({ mesh: puff.clone(), going: vec(0, 0, 0), age: 1, life: 1, size: 0 }))
+    // Layer 1 casts no shadow.
+    for (const { mesh } of this.puffs) { mesh.visible = false; mesh.layers.set(1); this.trail.add(mesh) }
+    this.trail.add(marks.mesh)
+  }
+
+  /** Call after `group` has been put in its new place. */
+  update(dt: number, { speed, rear = speed, steer, ahead, left, gas, skid = [0, 0], brake, lights }: Moves) {
+    dt = Math.min(dt, 0.05)
+    // The body squats, dives and leans out of the bend on its springs. The wheels stay on the ground.
+    const { lean, swing, body } = this, most = (a: number) => THREE.MathUtils.clamp(a, -MOST, MOST)
+    for (const [axis, to] of [['x', -PITCH * most(ahead)], ['z', ROLL * most(left)]] as const) {
+      swing[axis] += (SPRING ** 2 * (to - lean[axis]) - 2 * DAMPING * SPRING * swing[axis]) * dt
+      lean[axis] += swing[axis] * dt
+    }
+    body.rotation.set(lean.x, 0, lean.z)
+    body.position.set(0, PIVOT, 0).sub(vec(0, PIVOT, 0).applyEuler(body.rotation))
+
+    this.wheels.forEach((wheel, i) => {
+      wheel.rotation.x = (wheel.rotation.x + (i < 2 ? speed : rear) / this.size.wheel * dt) % (2 * Math.PI)
+      if (i < 2) wheel.rotation.y = steer
+    })
+    this.lamps.head.visible = this.lamps.tail.visible = lights
+    this.lamps.brake.visible = brake
+    this.lamps.reverse.visible = speed < -0.1
+    this.blow(dt, speed, gas)
+    this.slide(dt, skid)
+  }
+
+  /** Marks and smoke from tyres that slide or spin, seen from where the car stands now. */
+  private slide(dt: number, skid: [number, number]) {
+    const { group, size } = this
+    group.updateWorldMatrix(true, false)
+    const half = vec(size.tyre / 2, 0, 0).transformDirection(group.matrixWorld).multiplyScalar(size.tyre / 2)
+    this.wheels.forEach((wheel, i) => {
+      const slides = skid[i < 2 ? 0 : 1], at = group.localToWorld(vec(wheel.position.x, wheel.position.y - size.wheel + 0.012, wheel.position.z))
+      this.marks.draw(i, slides > 0.05, at, half)
+      if (Math.random() < slides * 14 * dt) this.puff(at.setY(at.y + 0.1), vec(Math.random() - 0.5, 0.5, Math.random() - 0.5), 0.9, 0.22 + 0.15 * slides)
+    })
+  }
+
+  private blow(dt: number, speed: number, gas: number) {
+    for (const p of this.puffs) {
+      if (!p.mesh.visible) continue
+      p.age += dt
+      const k = p.age / p.life
+      if (k >= 1) { p.mesh.visible = false; continue }
+      p.mesh.position.addScaledVector(p.going, dt)
+      p.going.multiplyScalar(Math.exp(-3 * dt)).y += 0.8 * dt
+      p.mesh.scale.setScalar(p.size * Math.sin(Math.PI * Math.sqrt(k)))
+    }
+    this.due += dt * (5 + 15 * gas)
+    if (this.due < 1) return
+    this.due %= 1
+    // Pushed out backwards, but half carried along by the car.
+    const push = speed / 2 - 0.8 - gas
+    this.body.updateWorldMatrix(true, false)
+    this.puff(this.body.localToWorld(this.pipe.clone()), vec((Math.random() - 0.5) * 0.4, 0.1, push).transformDirection(this.group.matrixWorld).multiplyScalar(Math.abs(push)), 0.5, 0.04 + 0.05 * gas)
+  }
+
+  private puff(at: THREE.Vector3, going: THREE.Vector3, life: number, size: number) {
+    const p = this.puffs.find(p => !p.mesh.visible)
+    if (!p) return
+    Object.assign(p, { going, age: 0, life: life * (1 + 0.5 * Math.random()), size: size + 0.03 * Math.random() })
+    p.mesh.position.copy(at)
+    p.mesh.rotation.y = Math.random() * 6
+    p.mesh.scale.setScalar(0.001)
+    p.mesh.visible = true
+  }
+}
