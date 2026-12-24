@@ -223,6 +223,10 @@
     // By place as well, as on many keyboards ` only makes accents.
     if (e.key === '`' || e.code === 'Backquote') { dev = !dev; e.preventDefault(); return }
     if (e.key === '?' || (help && e.key === 'Escape')) { showHelp(!help); e.preventDefault(); e.stopImmediatePropagation(); return }
+    if (named(e) === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (!e.repeat) (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(console.error)
+      e.preventDefault(); return
+    }
     // Enter and Tab still reach its button, nothing else gets through.
     if (help) { e.stopImmediatePropagation(); return }
     // The menu has keys of its own.

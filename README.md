@@ -2,7 +2,7 @@
 
 The mountain roads round Alcofra in Portugal, drawn from open map data. There are four tracks of 8.5 to 10.7 km, and open roads: all 61 km of them, without a start or a finish. Pick one of four cars, two small ones from the seventies, a big V8 or a modern sports car, and drive it. It is a demo: no timer, no opponents and no damage.
 
-![Rock cutting at 8.2 km](docs/road.jpg)
+![The El Camino in the woods at dusk, 7.6 km into the first track](docs/road.jpg)
 
 ```sh
 mise run dev     # install if needed, then start the game on a local server
@@ -23,6 +23,7 @@ Press `?` at any time for the controls. In the menu the left and right arrows pi
 | Right click and drag | right stick | look round; the camera goes back by itself, sooner the faster you drive |
 | R | Y | back on the road, or from the start again once you reach the end |
 | M | | sound on or off |
+| F | | full screen on or off, in the menu as well |
 | Esc | Start | menu, where the drive waits for you |
 
 The menu also sets the time of day: day, dusk or night, with T or the Y button to go to the next.

@@ -4,7 +4,7 @@
     ['↑ ↓', 'RT LT', 'Gas, brake and reverse'], ['← →', 'Left stick', 'Steer'], ['Space', 'A', 'Handbrake. Standing still, add gas to spin the wheels'],
     ['E Q', 'RB LB', 'Force a gear up or down'], ['C', 'X', 'Clutch'],
     ['Right click', 'Right stick', 'Look round. Hold and drag the mouse'], ['R', 'Y', 'Back on the road'], ['L', 'D-pad ↑', 'Lights'],
-    ['M', '', 'Sound on or off'], ['Esc', 'Start', 'Main menu'], ['T', 'Y', 'In the menu: day, dusk or night'], ['?', 'Back', 'These controls'],
+    ['M', '', 'Sound on or off'], ['F', '', 'Full screen on or off'], ['Esc', 'Start', 'Main menu'], ['T', 'Y', 'In the menu: day, dusk or night'], ['?', 'Back', 'These controls'],
   ]
 </script>
 
