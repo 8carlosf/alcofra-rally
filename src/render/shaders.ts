@@ -10,8 +10,21 @@ float noise(vec2 p) {
 float fbm(vec2 p) { return noise(p) * .5 + noise(p * 2.1 + 7.) * .3 + noise(p * 4.3 + 3.) * .2; }
 `
 
+// Plants lose detail a little at a time as they get further away. See world/plants.ts, which swaps levels of detail once this is done.
+const PLANT = /* glsl */ `
+#ifdef USE_INSTANCING
+in vec4 to;
+uniform vec3 uEye;
+vec3 changed(mat4 m) {
+  float far = distance(m[3].xz, uEye.xz);
+  return mix(position, to.xyz, to.w < 1.5 ? 0. : to.w < 2.5 ? smoothstep(22., 60., far) : to.w < 3.5 ? smoothstep(95., 165., far) : smoothstep(80., 165., far));
+}
+#endif
+`
+
 // KIND says what is being drawn: ground, tarmac, or things (everything else). Plants are things drawn many times.
 export const surfaceVertex = /* glsl */ `
+${PLANT}
 out vec3 vWorld, vNormal, vTone;
 out vec4 vLook;
 out vec2 vRoad;
@@ -27,9 +40,11 @@ uniform vec3 uColour;
 #endif
 void main() {
   mat4 m = modelMatrix;
+  vec3 at = position;
   vLook = vec4(0.); vRoad = uv; vId = 0.; vTone = vec3(1.);
 #ifdef USE_INSTANCING
   m = m * instanceMatrix;
+  at = changed(m);
 #endif
 #if KIND == 0
   vTone = uTones[int(kind + .5)];
@@ -43,7 +58,7 @@ void main() {
   vTone *= .86 + .28 * own; vId = info.y > 0. ? .1 + .8 * fract(info.y + own) : 0.;
   #endif
 #endif
-  vec4 world = m * vec4(position, 1.), view = viewMatrix * world;
+  vec4 world = m * vec4(at, 1.), view = viewMatrix * world;
   vWorld = world.xyz; vNormal = mat3(m) * normal; vDepth = -view.z;
   gl_Position = projectionMatrix * view;
 }`
@@ -84,7 +99,10 @@ void main() {
   vec3 n = normalize(gl_FrontFacing || uLeaf > 0. ? vNormal : -vNormal), colour = vTone;
   vec3 a = (uNear * vec4(vWorld + n * (.05 + uLeaf * .4), 1.)).xyz * .5 + .5, b = (uFar * vec4(vWorld + n * (.35 + uLeaf * .6), 1.)).xyz * .5 + .5;
   vec2 ia = abs(a.xy - .5), ib = abs(b.xy - .5);
-  float shadow = max(ia.x, ia.y) < .49 ? lit(tNear, a, .0004) : max(ib.x, ib.y) < .49 ? lit(tFar, b, .0003) : 1.;
+  // Sharp shadows melt into the coarse ones, and those into none.
+  float far = smoothstep(.4, .49, max(ia.x, ia.y)), none = smoothstep(.4, .49, max(ib.x, ib.y)), shadow = 0.;
+  if (far < 1.) shadow += (1. - far) * lit(tNear, a, .0004);
+  if (far > 0.) shadow += far * (none < 1. ? mix(lit(tFar, b, .0003), 1., none) : 1.);
   float fine = 1. - smoothstep(18., 60., vDepth);
 #if KIND == 0
   // Dry patches in the grass, bare earth on steep banks, rock on the steepest.
@@ -100,20 +118,20 @@ void main() {
     colour = mix(colour, uRock * mix(1., (.86 + .26 * joint.y) * (1. - .35 * smoothstep(.09, .03, joint.x)), fine), rock);
   }
 #elif KIND == 1
-  float s = vRoad.x, u = vRoad.y, half_ = vLook.w, old = 1. - vLook.z;
+  float s = vRoad.x, u = vRoad.y, half_ = vLook.w, old = 1. - vLook.z, own = step(half_, 50.); // own is 0 in the open middle of a junction
   colour = mix(uTarmac, uFresh, vLook.z);
   // Old tarmac: paler wheel tracks, repairs along the lane, and crazed patches.
-  colour *= 1. + old * .05 * (cos(u * 4.2) - .5);
+  colour *= 1. + own * old * .05 * (cos(u * 4.2) - .5);
   colour *= 1. - old * .1 * smoothstep(.66, .67, noise(vec2(s * .09, floor(u * .55 + 9.) * 7.3)));
   float crazed = old * fine * smoothstep(.5, .62, fbm(vec2(s * .06, u * .35)));
   if (crazed > 0.) colour *= 1. - .2 * crazed * smoothstep(.09, .03, cells(vec2(s * 3.6, u * 4.6) + noise(vec2(s, u) * 3.)).x) * smoothstep(.3, .5, noise(vec2(s, u) * 1.9));
   float seam = abs(u - .25 * noise(vec2(s * .12, 3.)) - .1);
-  colour *= 1. - .2 * old * fine * smoothstep(.035, .012, seam) * step(.45, noise(vec2(s * .04, 8.)));
+  colour *= 1. - .2 * own * old * fine * smoothstep(.035, .012, seam) * step(.45, noise(vec2(s * .04, 8.)));
   // Dust and grit creep in from the verge.
-  colour = mix(colour, uDry * .95, old * .6 * smoothstep(half_ - .35, half_ - .15, abs(u) + .5 * (noise(vec2(s * .7, sign(u) * 5.)) - .5)));
+  colour = mix(colour, uDry * .95, own * old * .6 * smoothstep(half_ - .35, half_ - .15, abs(u) + .5 * (noise(vec2(s * .7, sign(u) * 5.)) - .5)));
   float worn = .75 + .5 * noise(vec2(s, u) * 5.), dash = smoothstep(0., .1, 3. - mod(s, 7.) ) ;
   float painted = max(vLook.x * stroke(abs(u) - (half_ - .5), .06), vLook.y * dash * stroke(u, .06));
-  for (int i = 0; i < CROSSINGS; i++) painted = max(painted, .8 * step(abs(s - uCross[i]), 1.6) * step(abs(u), half_ - .4) * stroke(mod(u, 1.) - .5, .24));
+  for (int i = 0; i < CROSSINGS; i++) painted = max(painted, .8 * own * step(abs(s - uCross[i]), 1.6) * step(abs(u), half_ - .4) * stroke(mod(u, 1.) - .5, .24));
   colour = mix(colour, uLine, clamp(painted * mix(worn, 1., step(.95, max(vLook.x, vLook.y))), 0., 1.));
 #else
   if (uStone > 0. && n.y < .8) {
@@ -128,12 +146,15 @@ void main() {
 }`
 
 export const shadowVertex = /* glsl */ `
+${PLANT}
 void main() {
-  mat4 m = modelViewMatrix;
+  mat4 m = modelMatrix;
+  vec3 at = position;
 #ifdef USE_INSTANCING
   m = m * instanceMatrix;
+  at = changed(m);
 #endif
-  gl_Position = projectionMatrix * m * vec4(position, 1.);
+  gl_Position = projectionMatrix * viewMatrix * m * vec4(at, 1.);
 }`
 export const shadowFragment = /* glsl */ `out vec4 o; void main() { o = vec4(1.); }`
 

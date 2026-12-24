@@ -3,11 +3,12 @@ import type { Role } from '../render/looks'
 import type { Road } from '../road'
 import { Kit, Random, vec } from './kit'
 import { BARRIERS, GUTTERS, HEDGES, POLES, SIGNS, VINES, WALLS, type Along } from './roadside'
+import type { Mouth } from './tarmac'
 
-export interface Way { width: number; track: boolean; points: [x: number, z: number, y: number, /** How much higher the left edge is. */ lean: number][] }
 export interface Things {
-  ways: Way[]
-  houses: [x: number, z: number, high: number, low: number, length: number, depth: number, angle: number, /** 0 a hall, 1 tiles, 2 dark slates. */ kind: 0 | 1 | 2][]
+  mouths: Mouth[]
+  houses: [x: number, z: number, high: number, low: number, length: number, depth: number, angle: number, /** 0 a metal hall, 1 tiles, 2 dark slates. */ kind: 0 | 1 | 2,
+    /** Known for the houses seen from the road, see tools/seen_houses.py. */ storeys?: number, wall?: Role | 'mixed'][]
   lines: [x: number, z: number, y: number][][]
   turbines: [x: number, z: number, y: number][]
 }
@@ -36,7 +37,7 @@ function rail(points: THREE.Vector3[], width: number, height: number) {
   return flat
 }
 
-export function buildThings(road: Road, { ways, houses, lines, turbines }: Things, material: (role: Role) => THREE.Material) {
+export function buildThings(road: Road, { mouths, houses, lines, turbines }: Things, material: (role: Role) => THREE.Material) {
   const group = new THREE.Group(), kits = new Map<string, Kit>(), rnd = new Random(31)
   /** The kit for a part of the map, so that parts out of view are not drawn. */
   const kitAt = (x: number, z: number) => {
@@ -50,7 +51,15 @@ export function buildThings(road: Road, { ways, houses, lines, turbines }: Thing
     const p = road.beside(s, (road.at(s).width / 2 + out) * (side === 'left' ? 1 : -1))
     return vec(p.x, p.y + up, p.z)
   }
+  const crossed = (s: number, side: Along['side']) => mouths.find(m => (m[2] === 1) === (side === 'left') && s > m[0] - 1 && s < m[1] + 1)
+  /** Calls `draw` for each step of a stretch, leaving the mouths of side roads open. */
   const along = ({ from, to, side }: Along, step: number, draw: (a: number, b: number, side: Along['side'], kit: Kit) => void) => {
+    const gap = mouths.find(m => (m[2] === 1) === (side === 'left') && m[0] - 1 < to && m[1] + 1 > from)
+    if (gap) {
+      if (gap[0] - 1 > from) along({ from, to: gap[0] - 1, side }, step, draw)
+      if (gap[1] + 1 < to) along({ from: gap[1] + 1, to, side }, step, draw)
+      return
+    }
     const count = Math.max(1, Math.round((to - from) / step))
     for (let i = 0; i < count; i++) {
       const a = from + (to - from) * i / count, b = from + (to - from) * (i + 1) / count, p = road.at(a)
@@ -108,8 +117,8 @@ export function buildThings(road: Road, { ways, houses, lines, turbines }: Thing
     if (before) wire(vec(before[0], before[2] + 7.8, before[1]), vec(x, y + 7.8, z))
   })
 
-  for (const { at, side, kind } of SIGNS) {
-    const p = beside(at, side, 1.4, 0), { dx, dz } = road.at(at), kit = kitAt(p.x, p.z), face = new THREE.Matrix4().makeRotationY(Math.atan2(-dx, -dz)).setPosition(p)
+  for (const { at: near, side, kind } of SIGNS) {
+    const at = (crossed(near, side)?.[1] ?? near - 1) + 1, p = beside(at, side, 1.4, 0), { dx, dz } = road.at(at), kit = kitAt(p.x, p.z), face = new THREE.Matrix4().makeRotationY(Math.atan2(-dx, -dz)).setPosition(p)
     kit.pole('metal', p.clone().add(vec(0, -0.5, 0)), p.clone().add(vec(0, 2.6, 0)), 0.035, 0.035)
     // Each face is a plate with a smaller one in front of it.
     const plate = (role: Role, sides: number, r: number, z: number, turn = 0) => kit.add(role, new THREE.CylinderGeometry(r, r, 0.03, sides).rotateY(turn).rotateX(Math.PI / 2).translate(0, 2.4, z).applyMatrix4(face))
@@ -121,25 +130,32 @@ export function buildThings(road: Road, { ways, houses, lines, turbines }: Thing
     else { board('line', 1.7, 0.45, 2.45, 0.03); board('line', 1.7, 0.45, 1.95, 0.03) }
   }
 
-  houses.forEach(([x, z, high, low, length, depth, angle, kind]) => {
-    const kit = kitAt(x, z), tall = !kind ? 5 : length * depth > 85 && rnd.next() < 0.6 ? 5.6 : length * depth < 45 ? 2.4 : 3.1, stone = rnd.next() < (kind === 1 && length * depth < 90 ? 0.35 : 0.1)
-    const face = new THREE.Matrix4().makeRotationY(angle).setPosition(x, high, z), id = rnd.next(), wall: Role = stone ? 'granite' : 'plaster', tint = rnd.between(0.9, 1.03)
+  houses.forEach(([x, z, high, low, length, depth, angle, kind, storeys, seen]) => {
+    const kit = kitAt(x, z), tall = storeys ? storeys * 2.7 + 0.4 : !kind ? 5 : length * depth > 85 && rnd.next() < 0.6 ? 5.6 : length * depth < 45 ? 2.4 : 3.1, stone = rnd.next() < (kind === 1 && length * depth < 90 ? 0.35 : 0.1)
+    const face = new THREE.Matrix4().makeRotationY(angle).setPosition(x, high, z), id = rnd.next(), wall: Role = seen === 'mixed' ? 'plaster' : seen ?? (stone ? 'granite' : 'plaster'), tint = rnd.between(0.9, 1.03)
     const add = (role: Role, g: THREE.BufferGeometry, look = {}) => kit.add(role, g.applyMatrix4(face), look)
     const base = high - low + 0.6, rise = Math.min(2.4, depth * 0.24), w = length - 0.7, d = depth - 0.7
     add(wall, new THREE.BoxGeometry(w, tall + base, d).translate(0, (tall - base) / 2, 0), { id, tint })
+    if (seen === 'mixed') add('granite', new THREE.BoxGeometry(w + 0.12, 2.8 + base, d + 0.12).translate(0, (2.8 - base) / 2, 0), { id: id + 0.3 })
     const gable = new THREE.Shape([new THREE.Vector2(-d / 2, 0), new THREE.Vector2(d / 2, 0), new THREE.Vector2(0, rise * (d / depth))])
     add(wall, new THREE.ExtrudeGeometry(gable, { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2).rotateY(Math.PI / 2).translate(0, tall, 0), { id, tint })
     const slope = Math.hypot(depth / 2, rise) + 0.12
-    for (const side of [1, -1]) add(kind === 2 ? 'slate' : 'roof', new THREE.BoxGeometry(length, 0.16, slope).rotateX(side * Math.atan2(rise, depth / 2)).translate(0, tall + rise / 2 + 0.06, side * depth / 4), { tint: rnd.between(0.88, 1.06) })
-    for (let floor = 0; floor * 2.7 + 2.3 < tall; floor++) for (const side of [1, -1]) {
+    for (const side of [1, -1]) add(kind === 2 ? 'slate' : kind ? 'roof' : 'metal', new THREE.BoxGeometry(length, 0.16, slope).rotateX(side * Math.atan2(rise, depth / 2)).translate(0, tall + rise / 2 + 0.06, side * depth / 4), { tint: rnd.between(0.88, 1.06) })
+    if (w > 4) for (let floor = 0; floor * 2.7 + 2.3 < tall; floor++) for (const side of [1, -1]) {
       const windows = Math.max(1, Math.floor(w / 2.9))
       for (let i = 0; i < windows; i++) {
         const u = (i + 0.5) / windows * w - w / 2, door = !floor && i === Math.floor(windows / 2) && side === 1, hh = door ? 2 : 1.15, y = door ? 1 : floor * 2.7 + 1.55
         add('line', new THREE.BoxGeometry(1.25, hh + 0.25, 0.08).translate(u, y, side * d / 2))
         add(door ? 'wood' : rnd.next() < 0.4 ? 'green' : 'glass', new THREE.BoxGeometry(1, hh, 0.14).translate(u, y, side * d / 2))
       }
+      const ends = d > 6 ? Math.floor(d / 4) : 0
+      for (let i = 0; i < ends; i++) {
+        const u = (i + 0.5) / ends * d - d / 2, y = floor * 2.7 + 1.55
+        add('line', new THREE.BoxGeometry(0.08, 1.4, 1.25).translate(side * w / 2, y, u))
+        add('glass', new THREE.BoxGeometry(0.14, 1.15, 1).translate(side * w / 2, y, u))
+      }
     }
-    if (kind && rnd.next() < 0.6) add('plaster', new THREE.BoxGeometry(0.6, 1.5, 0.6).translate(length * 0.25, tall + rise, depth * 0.12))
+    if (kind && w > 4 && rnd.next() < 0.6) add('plaster', new THREE.BoxGeometry(0.6, 1.5, 0.6).translate(length * 0.25, tall + rise, depth * 0.12))
   })
 
   for (const [x, z, y] of turbines) {
@@ -151,20 +167,6 @@ export function buildThings(road: Road, { ways, houses, lines, turbines }: Thing
     }
   }
 
-  // Side roads lie a little lower than the road, so they slip under it at junctions.
-  for (const { width, track, points } of ways) {
-    const kit = kitAt(points[0][0], points[0][1]), position: number[] = [], index: number[] = []
-    points.forEach(([x, z, y, lean], i) => {
-      const a = points[Math.max(i - 1, 0)], b = points[Math.min(i + 1, points.length - 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = (b[1] - a[1]) / l * width / 2, v = -(b[0] - a[0]) / l * width / 2
-      position.push(x + u, y + lean - 0.03, z + v, x - u, y - lean - 0.03, z - v)
-      if (i) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1)
-    })
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
-    g.setIndex(index)
-    g.computeVertexNormals()
-    kit.add(track ? 'earth' : 'tarmac', g, { id: 0.5 })
-  }
   for (const kit of kits.values()) group.add(kit.build(material))
   const thin = wires.build(material)
   thin.traverse(o => o.layers.set(1)) // no shadow, see View

@@ -28,7 +28,7 @@
     const start = async () => {
       view = new View(canvas)
       const world = await buildWorld(view), way = road = world.road
-      if (import.meta.env.DEV) Object.assign(window, { rally: { view, road: way, go: (to: number) => { s = to; playing = false } } })
+      if (import.meta.env.DEV) Object.assign(window, { rally: { view, road: way, update: world.update, go: (to: number) => { s = to; playing = false } } })
       let last = performance.now()
       id = requestAnimationFrame(function tick(now) {
         const dt = (now - last) / 1000

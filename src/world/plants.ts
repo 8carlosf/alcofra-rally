@@ -1,21 +1,58 @@
 import * as THREE from 'three'
 import type { Role } from '../render/looks'
-import { Kit, Random, vec } from './kit'
+import { Kit, Random, stick, vec } from './kit'
 
 const { sin, cos } = Math
 
-/** A lumpy ball with soft light. */
-function blob(rnd: Random, x: number, y: number, z: number, r: number, squash: number, detail: number) {
-  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, normal: number[] = [], v = vec(0, 0, 0), s = rnd.next() * 100
+/** What a point does as the camera moves away: change into the next level of detail, close by (LEAF) or far off (FAR), or shrink to nothing (SMALL). The distances are in render/shaders.ts. */
+const LEAF = 2, FAR = 3, SMALL = 4
+type Point = [x: number, y: number, z: number]
+
+/** Tells each point of a shape where it ends up. */
+function changes(g: THREE.BufferGeometry, how: number, target: (x: number, y: number, z: number, i: number) => Point) {
+  const p = g.attributes.position, to: number[] = []
+  for (let i = 0; i < p.count; i++) to.push(...target(p.getX(i), p.getY(i), p.getZ(i), i), how)
+  return g.setAttribute('to', new THREE.Float32BufferAttribute(to, 4))
+}
+
+/** A lumpy ball with soft light. `lumps` picks where the lumps are. */
+function blob(lumps: number, x: number, y: number, z: number, r: number, squash: number, detail: number) {
+  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, normal: number[] = [], v = vec(0, 0, 0)
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i).normalize()
-    const k = r * (1 + 0.13 * (sin(v.x * 3.7 + s) * cos(v.y * 4.6 + s * 2) + 0.6 * sin(v.z * 6.8 + v.x * 4 + s * 3)))
+    const k = r * (1 + 0.13 * (sin(v.x * 3.7 + lumps) * cos(v.y * 4.6 + lumps * 2) + 0.6 * sin(v.z * 6.8 + v.x * 4 + lumps * 3)))
     p.setXYZ(i, x + v.x * k, y + v.y * k * squash, z + v.z * k)
     normal.push(v.x, v.y / squash, v.z)
   }
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
   g.normalizeNormals()
   return g
+}
+
+/** How round the clumps of a tree are close by and further off. */
+const FINE = 2, COARSE = 1
+const ball = (detail: number) => { const p = new THREE.IcosahedronGeometry(1, detail).attributes.position; return Array.from({ length: p.count }, (_, i) => vec(0, 0, 0).fromBufferAttribute(p, i)) }
+/** For each point of a fine ball, the face of a coarse one it lies over, and its share of the three corners. */
+const over = (() => {
+  const corners = ball(COARSE), faces = Array.from({ length: corners.length / 3 }, (_, f) => {
+    const [a, b, c] = corners.slice(f * 3, f * 3 + 3)
+    return new THREE.Matrix3().set(a.x, b.x, c.x, a.y, b.y, c.y, a.z, b.z, c.z).invert()
+  })
+  return ball(FINE).map(p => {
+    let best = { face: 0, share: vec(0, 0, 0), inside: -Infinity }
+    faces.forEach((m, f) => { const share = p.clone().applyMatrix3(m), inside = Math.min(share.x, share.y, share.z); if (inside > best.inside) best = { face: f * 3, share, inside } })
+    return { ...best, share: best.share.divideScalar(best.share.x + best.share.y + best.share.z) }
+  })
+})()
+
+/** Flattens a fine ball onto the faces of a coarse one, so that one can take the place of the other unseen. */
+function flattens(fine: THREE.BufferGeometry, coarse: THREE.BufferGeometry) {
+  const to = coarse.attributes.position, at = vec(0, 0, 0)
+  return changes(fine, LEAF, (_x, _y, _z, i) => {
+    const { face, share } = over[i], sum = vec(0, 0, 0)
+    share.toArray().forEach((k, corner) => sum.addScaledVector(at.fromBufferAttribute(to, face + corner), k))
+    return sum.toArray()
+  })
 }
 
 /** Loose leaves round a clump. They share its normals, so they catch light as one soft mass with a ragged edge. */
@@ -34,39 +71,54 @@ function leaves(rnd: Random, x: number, y: number, z: number, r: number, squash:
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
-  return g
+  // Each leaf shrinks away into the clump.
+  return changes(g, LEAF, (_x, _y, _z, i) => { const k = i - i % 6; return [x + normal[k * 3] * r * 0.7, y + normal[k * 3 + 1] * r * 0.7 * squash, z + normal[k * 3 + 2] * r * 0.7] })
 }
 
 interface Crown { leaf: Role; bark: Role; height: number; trunk: number; /** Clumps between these heights, this far out, of about this size. */ low: number; high: number; out: number; clump: number; count: number; squash: number; leafSize: number; droop?: number }
 
 function tree(seed: number, crown: Crown, level: number) {
-  const kit = new Kit(), rnd = new Random(seed), { leaf, bark, height, low, high, out, clump, count, squash, leafSize, droop } = crown
+  const kit = new Kit(), rnd = new Random(seed), loose = new Random(seed + 1), { leaf, bark, height, low, high, out, clump, count, squash, leafSize, droop } = crown
+  // From far away a tree is one shape, and then loses its trunk.
+  const middle = (low + high) / 2, wide = out + clump * 0.75, whole = blob(seed, 0, middle, 0, wide, ((high - low) / 2 + clump * squash) / wide, 1), bare = low > 5 ? 1 : 0
+  const far = stick(vec(0, 0, 0), vec(0, low, 0), crown.trunk * 1.3 * bare, crown.trunk * bare)
   if (level > 1) {
-    // From far away a tree is one shape, and then loses its trunk.
-    const middle = (low + high) / 2, tall = (high - low) / 2 + clump * squash
-    kit.add(leaf, blob(rnd, 0, middle, 0, out + clump * 0.75, tall / (out + clump * 0.75), 1))
-    if (level === 2 && low > 5) kit.pole(bark, vec(0, 0, 0), vec(0, low, 0), crown.trunk * 1.3, crown.trunk, { id: 0 })
+    kit.add(leaf, whole, { id: 0.1 })
+    if (level === 2 && bare) kit.add(bark, far, { id: 0 })
     return kit.merge()
   }
-  const top = vec(rnd.between(-0.4, 0.4), height * 0.93, rnd.between(-0.4, 0.4))
-  kit.pole(bark, vec(0, -0.6, 0), top, crown.trunk, crown.trunk * 0.35, { id: 0 })
-  const number = level ? Math.ceil(count * 0.6) : count
-  for (let i = 0; i < number; i++) {
-    const t = (i + 0.5) / number, a = i * 2.4 + rnd.next(), o = out * rnd.between(0.55, 1) * (t > 0.85 ? 0.25 : 1), y = low + (high - low) * t
-    const r = clump * rnd.between(0.75, 1.15) * (level ? 1.25 : 1), x = cos(a) * o, z = sin(a) * o, id = 0.1 + (i % 2) * 0.05, tint = rnd.between(0.9, 1.08)
-    if (!level) kit.pole(bark, vec(top.x * y / height, y - clump * 0.5, top.z * y / height), vec(x, y, z), crown.trunk * 0.3, 0.02, { id: 0 })
-    kit.add(leaf, blob(rnd, x, y, z, r * (level ? 0.95 : 0.8), squash, level ? 0 : 2), { id, tint })
-    if (!level) kit.add(leaf, leaves(rnd, x, y, z, r, squash, 84, leafSize, droop), { id, tint })
+  const top = vec(rnd.between(-0.4, 0.4), height * 0.93, rnd.between(-0.4, 0.4)), end = far.attributes.position
+  kit.add(bark, changes(stick(vec(0, -0.6, 0), top, crown.trunk, crown.trunk * 0.35), FAR, (_x, _y, _z, i) => [end.getX(i), end.getY(i), end.getZ(i)]), { id: 0 })
+  for (let i = 0; i < count; i++) {
+    const t = (i + 0.5) / count, a = i * 2.4 + rnd.next(), o = out * rnd.between(0.55, 1) * (t > 0.85 ? 0.25 : 1), y = low + (high - low) * t
+    const r = clump * rnd.between(0.75, 1.15), x = cos(a) * o, z = sin(a) * o, look = { id: 0.1 + (i % 2) * 0.05, tint: rnd.between(0.9, 1.08) }, lumps = rnd.next() * 100
+    const coarse = blob(lumps, x, y, z, r, squash, COARSE)
+    if (level) { kit.add(leaf, changes(coarse, FAR, (x, y, z) => [x * 0.45, middle + (y - middle) * 0.45, z * 0.45]), look); continue }
+    const joint = vec(top.x * y / height, y - clump * 0.5, top.z * y / height)
+    kit.add(bark, changes(stick(joint, vec(x, y, z), crown.trunk * 0.3, 0.02), LEAF, () => [x, y, z]), { id: 0 })
+    kit.add(leaf, flattens(blob(lumps, x, y, z, r * 0.8, squash, FINE), coarse), look)
+    kit.add(leaf, leaves(loose, x, y, z, r, squash, 84, leafSize, droop), look)
+  }
+  if (level) {
+    // The far shape grows inside the clumps while they draw back into it.
+    const p = whole.attributes.position, to = p.array.slice()
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, 0, middle, 0)
+    kit.add(leaf, changes(whole, FAR, (_x, _y, _z, i) => [to[i * 3], to[i * 3 + 1], to[i * 3 + 2]]), { id: 0.1 })
   }
   return kit.merge()
 }
 
+/** Small plants sink out of sight before they are no longer drawn. */
+const gone = (g: THREE.BufferGeometry) => changes(g, SMALL, () => [0, -0.2, 0])
+
 function shrub(seed: number, leaf: Role, height: number, width: number, level: number, leafSize: number) {
-  const kit = new Kit(), rnd = new Random(seed), number = level ? 1 : 3
-  for (let i = 0; i < number; i++) {
-    const a = i * 2.1, o = level ? 0 : width * 0.35, r = level ? width * 0.8 : width * rnd.between(0.45, 0.62), x = cos(a) * o, z = sin(a) * o, squash = height / width * 0.9
-    kit.add(leaf, blob(rnd, x, r * squash * 0.6, z, r * 0.82, squash, level ? 0 : 1), { id: 0.1 })
-    if (!level) kit.add(leaf, leaves(rnd, x, r * squash * 0.6, z, r, squash, 80, leafSize, -0.8), { id: 0.1 })
+  const kit = new Kit(), rnd = new Random(seed), loose = new Random(seed + 1)
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.1, o = width * 0.35, r = width * rnd.between(0.45, 0.62), x = cos(a) * o, z = sin(a) * o, squash = height / width * 0.9, y = r * squash * 0.6, lumps = rnd.next() * 100
+    const coarse = blob(lumps, x, y, z, r, squash, COARSE)
+    if (level) { kit.add(leaf, gone(coarse), { id: 0.1 }); continue }
+    kit.add(leaf, flattens(blob(lumps, x, y, z, r * 0.82, squash, FINE), coarse), { id: 0.1 })
+    kit.add(leaf, leaves(loose, x, y, z, r, squash, 80, leafSize, -0.8), { id: 0.1 })
   }
   return kit.merge()
 }
@@ -83,13 +135,13 @@ function fan(seed: number, leaf: Role, blades: number, length: number, width: nu
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
-  return new Kit().add(leaf, g, { id: 0 }).merge()
+  return new Kit().add(leaf, gone(g), { id: 0 }).merge()
 }
 
-function boulder(level: number) {
-  const g = blob(new Random(41), 0, 0.15, 0, 0.8, 0.75, level ? 0 : 1)
+function boulder() {
+  const g = blob(41, 0, 0.15, 0, 0.8, 0.75, 1)
   g.computeVertexNormals()
-  return new Kit().add('rock', g, { id: 0.3 }).merge()
+  return new Kit().add('rock', gone(g), { id: 0.3 }).merge()
 }
 
 type Parts = (readonly [Role, THREE.BufferGeometry])[]
@@ -102,11 +154,12 @@ const KINDS: ((level: number) => Parts | null)[] = [
   level => tree(59, { leaf: 'oak', bark: 'cork', height: 9, trunk: 0.36, low: 4.6, high: 9, out: 2.8, clump: 1.7, count: 9, squash: 0.75, leafSize: 0.22 }, level),
   level => level > 1 ? null : shrub(61, 'bush', 1.7, 1.9, level, 0.22),
   level => level > 1 ? null : shrub(67, 'heather', 0.9, 1.5, level, 0.12),
-  level => level > 1 ? null : level ? shrub(71, 'bracken', 0.7, 1.4, 1, 0.1) : fan(73, 'bracken', 26, 1.15, 0.24, 0.8),
-  level => level ? null : fan(79, 'dry', 14, 0.55, 0.05, 0.5),
-  level => level > 1 ? null : boulder(level),
+  level => level > 1 ? null : fan(73, 'bracken', 26, 1.15, 0.24, 0.8),
+  level => level > 1 ? null : fan(79, 'dry', 14, 0.55, 0.05, 0.5),
+  level => level > 1 ? null : boulder(),
 ]
-const TILE = 80, REACH = [40, 190]
+/** Every plant in a tile has finished changing by these distances, so the swap to the next level cannot be seen. They match `changed` in render/shaders.ts. */
+const TILE = 80, REACH = [60, 165]
 /** Beyond this, plants are drawn in big tiles instead, which saves thousands of draw calls. */
 const BIG = 400, VERY_FAR = 700
 
@@ -152,7 +205,7 @@ export function buildPlants(data: Float32Array, scene: THREE.Scene, material: (r
     const isBig = (x: number, z: number) => Math.hypot(middle(x) - eye.x, middle(z) - eye.z) > VERY_FAR
     for (const { x, z, levels: [group] } of big) group.visible = isBig(x, z)
     for (const { x, z, levels } of small) {
-      const far = Math.max(0, Math.hypot(x - eye.x, z - eye.z) - TILE / 2), now = isBig(x, z) ? 3 : far < REACH[0] ? 0 : far < REACH[1] ? 1 : 2
+      const far = Math.hypot(Math.max(0, Math.abs(x - eye.x) - TILE / 2), Math.max(0, Math.abs(z - eye.z) - TILE / 2)), now = isBig(x, z) ? 3 : far < REACH[0] ? 0 : far < REACH[1] ? 1 : 2
       levels.forEach((group, level) => (group.visible = level === now))
     }
   }

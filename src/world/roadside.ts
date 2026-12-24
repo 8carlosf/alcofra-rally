@@ -22,16 +22,17 @@ export const BARRIERS: Along[] = [
   { from: 4560, to: 4640, side: 'left' }, { from: 5570, to: 5760, side: 'right' }, { from: 5770, to: 5815, side: 'left' }, { from: 5790, to: 5880, side: 'right' }, { from: 9130, to: 9320, side: 'right' },
 ]
 export const WALLS: (Along & { height: number; role: 'granite' | 'plaster' | 'metal' })[] = [
-  { from: 1786, to: 1850, side: 'left', height: 1.2, role: 'plaster' }, { from: 1975, to: 2075, side: 'left', height: 1.3, role: 'granite' },
+  { from: 1786, to: 1806, side: 'left', height: 0.7, role: 'granite' }, { from: 1840, to: 1900, side: 'left', height: 1.6, role: 'granite' }, { from: 1910, to: 1965, side: 'left', height: 1.5, role: 'granite' },
+  { from: 2085, to: 2165, side: 'left', height: 2.4, role: 'granite' }, { from: 2100, to: 2150, side: 'right', height: 1.5, role: 'granite' }, { from: 1975, to: 2075, side: 'left', height: 1.3, role: 'granite' },
   { from: 2175, to: 2330, side: 'right', height: 0.7, role: 'granite' }, { from: 2185, to: 2260, side: 'left', height: 1.1, role: 'granite' },
   { from: 2385, to: 2500, side: 'right', height: 0.7, role: 'granite' }, { from: 2590, to: 2650, side: 'right', height: 0.9, role: 'granite' },
-  { from: 3130, to: 3215, side: 'left', height: 2, role: 'granite' }, { from: 3385, to: 3425, side: 'left', height: 1.1, role: 'granite' },
+  { from: 3060, to: 3110, side: 'left', height: 1.2, role: 'granite' }, { from: 3130, to: 3215, side: 'left', height: 2.4, role: 'granite' }, { from: 3385, to: 3425, side: 'left', height: 1.1, role: 'granite' },
   { from: 3545, to: 3595, side: 'left', height: 1.8, role: 'granite' }, { from: 4170, to: 4262, side: 'left', height: 0.8, role: 'granite' },
-  { from: 5185, to: 5290, side: 'left', height: 1.1, role: 'granite' }, { from: 5380, to: 5440, side: 'left', height: 1.1, role: 'plaster' },
+  { from: 5110, to: 5160, side: 'right', height: 0.8, role: 'plaster' }, { from: 5170, to: 5230, side: 'left', height: 1.2, role: 'granite' }, { from: 5240, to: 5300, side: 'left', height: 2.4, role: 'granite' }, { from: 5375, to: 5410, side: 'left', height: 1, role: 'granite' }, { from: 5425, to: 5495, side: 'left', height: 1.5, role: 'plaster' }, { from: 5430, to: 5480, side: 'right', height: 0.6, role: 'plaster' }, { from: 5495, to: 5560, side: 'left', height: 2.8, role: 'plaster' },
   { from: 5565, to: 5675, side: 'left', height: 2.2, role: 'granite' }, { from: 5995, to: 6040, side: 'right', height: 0.8, role: 'plaster' }, { from: 9528, to: 9550, side: 'right', height: 1.2, role: 'granite' },
 ]
 export const HEDGES: (Along & { height: number })[] = [
-  { from: 20, to: 110, side: 'left', height: 1.9 }, { from: 2200, to: 2320, side: 'left', height: 2.6 }, { from: 3560, to: 3610, side: 'left', height: 2.2 }, { from: 4062, to: 4130, side: 'right', height: 1.3 }, { from: 4185, to: 4330, side: 'right', height: 2.6 },
+  { from: 20, to: 110, side: 'left', height: 1.9 }, { from: 2200, to: 2320, side: 'left', height: 2.6 }, { from: 3560, to: 3610, side: 'left', height: 2.2 }, { from: 4062, to: 4130, side: 'right', height: 1.3 }, { from: 4185, to: 4330, side: 'right', height: 2.6 }, { from: 5070, to: 5095, side: 'left', height: 2.2 },
 ]
 export const VINES: (Along & { rows: number })[] = [
   { from: 4180, to: 4265, side: 'left', rows: 4 }, { from: 4335, to: 4440, side: 'right', rows: 7 }, { from: 3395, to: 3480, side: 'right', rows: 5 }, { from: 3925, to: 3965, side: 'left', rows: 3 },

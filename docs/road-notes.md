@@ -59,4 +59,4 @@ What the road looks like, by distance from the start, written while looking at S
 | 9000 | low rock faces on both sides, round sign left |
 | 9400 | deep earth and rock cutting on both sides, tall trees |
 
-All 49 places had coverage. What lies between them, 200 m apart, was not looked at. So where exactly a wall, barrier or cutting starts and ends is judged by eye, to about 20 to 50 m, and so are their heights.
+All 49 places had coverage. Later the villages (1400 to 2640, 3060 to 3905, 4000 to 4325, 5065 to 5520 m), 5965 and 9480 were looked at about every 65 m, for the houses and side roads. The houses seen there are listed in `tools/seen_houses.py`. Not seen: 3840 and 5000 (did not load), most of 4325 to 4480, and 6030 to 6095. Elsewhere, what lies between the places above was not looked at. So where exactly a wall, barrier or cutting starts and ends is judged by eye, to about 20 to 50 m, and so are their heights.

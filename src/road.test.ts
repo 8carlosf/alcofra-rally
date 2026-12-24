@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { FIELDS, Road } from './road'
 import type { Tiles } from './world/ground'
+import type { SideRoads } from './world/tarmac'
+import type { Things } from './world/things'
 
 const file = (name: string) => { const b = readFileSync(`public/data/${name}`); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
 
@@ -22,7 +24,7 @@ describe('a bend made of a few points', () => {
 })
 
 describe('the baked road', () => {
-  const world = JSON.parse(readFileSync('public/data/world.json', 'utf8')) as Tiles, data = new Float32Array(file('road.bin')), heights = new Uint16Array(file('ground.bin'))
+  const world = JSON.parse(readFileSync('public/data/world.json', 'utf8')) as Tiles & Things & SideRoads, data = new Float32Array(file('road.bin')), heights = new Uint16Array(file('ground.bin'))
   const road = new Road(data, world.length), side = world.cells + 3
   /** Height of the ground as it is drawn: two triangles in each cell. */
   const ground = (x: number, z: number) => {
@@ -45,7 +47,11 @@ describe('the baked road', () => {
     for (const s of places) for (const k of [-1, -0.5, 0, 0.5, 1]) { const p = road.beside(s, road.at(s).width / 2 * k); expect(p.y - ground(p.x, p.z), `at ${s} m, ${k}`).toBeGreaterThan(0) }
   })
   it('never floats: the verge reaches into the ground on both sides', () => {
-    for (const s of places) for (const k of [-1, 1]) { const p = road.beside(s, k * (road.at(s).width / 2 + 1.9)); expect(ground(p.x, p.z), `at ${s} m, ${k}`).toBeGreaterThan(p.y - 0.5) }
+    for (const s of places) for (const k of [-1, 1]) if (!world.mouths.some(([from, to, side]) => side === k && s > from - 5 && s < to + 5)) { const p = road.beside(s, k * (road.at(s).width / 2 + 1.9)); expect(ground(p.x, p.z), `at ${s} m, ${k}`).toBeGreaterThan(p.y - 0.5) }
+  })
+  it('shows the junctions: hardly any of a side road is under the ground', () => {
+    const buried = world.junctions.flatMap(({ points }) => Array.from({ length: points.length / 3 }, (_, i) => points[i * 3 + 2] < ground(points[i * 3], points[i * 3 + 1])))
+    expect(buried.filter(Boolean).length / buried.length).toBeLessThan(0.01)
   })
   it('has no trees or bushes on the tarmac', () => {
     const plants = new Float32Array(file('plants.bin')), cells = new Map<string, number[]>()

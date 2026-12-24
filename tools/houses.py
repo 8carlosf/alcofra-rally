@@ -1,4 +1,4 @@
-"""Finds buildings by their orange roofs in the aerial photo, adds those from OpenStreetMap and the ones read off by eye, and keeps them clear of the tarmac."""
+"""Finds buildings by their orange roofs in the aerial photo, adds those from OpenStreetMap and the ones read off by eye, and moves them clear of the tarmac."""
 
 import numpy as np, json, glob
 from PIL import Image
@@ -82,7 +82,7 @@ poly = lambda h: Polygon(
         for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))
     ]
 )
-from seen_houses import SEEN
+from seen_houses import LOOKS, SEEN
 
 O = np.round(np.load(".cache/line1.npy").mean(0) / 10) * 10
 S = [[x + O[0], O[1] - z, l, w, float(np.radians(a)), k] for x, z, l, w, a, k in SEEN]
@@ -106,16 +106,31 @@ for e in json.load(open(".cache/osm.json"))["elements"]:
     PP.append(poly(h))
     add += 1
 print("osm added", add)
-# drop anything that would touch the tarmac
+# Some houses stand right on the edge of the road. Any that would touch the tarmac move back until they do not.
 W_ = np.load(".cache/width.npy")
 K = []
-for h, p in zip(H, PP):
-    b_ = np.array(p.exterior.segmentize(1).coords)
-    d, i = T.query(b_)
-    if (d - W_[i] / 2).min() < 0.6:
-        print("too close at", i[d.argmin()] * 2, round((d - W_[i] / 2).min(), 1), [round(x) for x in h[2:4]])
-    if (d - W_[i] / 2).min() > 0.3:
-        K.append(h)
+for h in H:
+    for _ in range(12):
+        b_ = np.array(poly(h).exterior.segmentize(1).coords)
+        d, i = T.query(b_)
+        gap = d - W_[i] / 2
+        k = gap.argmin()
+        if gap[k] >= 1:
+            break
+        way = np.array(h[:2]) - C[i[k]]
+        h[:2] = (np.array(h[:2]) + way / np.hypot(*way) * (1.05 - gap[k])).tolist()
+    if gap[k] < 1:
+        print("left out, on the road at", i[k] * 2)
+        continue
+    K.append(h)
 D = T.query(np.array([h[:2] for h in K]))[0]
 print("kept", len(K), "within 60 m", (D < 60).sum())
+# What each house looks like, for the ones seen from the road.
+P = cKDTree(np.array([[h[0] - O[0], O[1] - h[1]] for h in K]))
+for x, z, storeys, wall in LOOKS:
+    d, i = P.query([x, z])
+    if d > 7 or len(K[i]) > 6:
+        print("no house of its own at", x, z, round(d))
+    else:
+        K[i] += [storeys, wall]
 json.dump(K, open(".cache/houses.json", "w"))

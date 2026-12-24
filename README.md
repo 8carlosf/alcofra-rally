@@ -23,7 +23,7 @@ Drag to look around. Space drives and pauses, the left and right arrow keys move
 
 Height is the weak spot. The open 30 m heights include tree tops, so they are pulled towards the official 25 m contours. The 4 m comes from testing that on contours left out of it. Hills and long slopes are right, but short dips, crests and the tilt of the tarmac in bends are missing. Portugal's laser survey (50 cm) covers the whole road and would fix this, but downloading it needs a free account at the [DGT data centre](https://cdd.dgterritorio.gov.pt).
 
-Walls, barriers, signs, cuttings and road markings are placed by eye from [notes](docs/road-notes.md) taken every 200 m. Trees stand where the land cover map and the aerial photo show woods, not one by one. Building outlines come from the photo, but their height and windows are made up.
+Walls, barriers, signs, cuttings and road markings are placed by eye from [notes](docs/road-notes.md) taken every 200 m. Trees stand where the land cover map and the aerial photo show woods, not one by one. Building outlines come from the photo. The ones by the road in the villages have the walls and number of floors seen from the road. The height and windows of the rest are made up. Side roads follow OpenStreetMap for up to 800 m and are only there to look at.
 
 ## Data
 

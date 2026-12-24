@@ -14,6 +14,13 @@ interface Look { tint?: number; id?: number; /** Turn about the upright axis. */
 
 let nextId = 0
 
+/** The shape of a tapered pole between two points. */
+export function stick(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number) {
+  const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r1, r0, d.length(), 7, 1, true)
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()))
+  return g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2)
+}
+
 /** Collects shapes by role and merges them, so a stretch of road is a few draw calls. */
 export class Kit {
   private parts = new Map<Role, THREE.BufferGeometry[]>()
@@ -21,7 +28,7 @@ export class Kit {
   /** Adds a shape already in place. `tint` scales its colour, and shapes with different ids get a line between them. */
   add(role: Role, source: THREE.BufferGeometry, { tint = 1, id = (nextId = (nextId + 0.137) % 1) }: Look = {}) {
     const g = source.index ? source.toNonIndexed() : source
-    for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name)
+    for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'to') g.deleteAttribute(name)
     const info = new Float32Array(g.attributes.position.count * 2)
     for (let i = 0; i < info.length; i += 2) info.set([tint, id], i)
     g.setAttribute('info', new THREE.BufferAttribute(info, 2))
@@ -36,9 +43,7 @@ export class Kit {
 
   /** A tapered pole between two points. */
   pole(role: Role, a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, look?: Look) {
-    const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r1, r0, d.length(), 7, 1, true)
-    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()))
-    return this.add(role, g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), look)
+    return this.add(role, stick(a, b, r0, r1), look)
   }
 
   /** One geometry for each role. */

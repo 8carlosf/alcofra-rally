@@ -23,7 +23,12 @@ def side_ways(C, tree, spline, resample):
         if len(P) < 2:
             continue
         Q = resample(spline(P, 1.0), 2.0)[0] if len(P) > 2 else resample(P, 2.0)[0]
-        near = tree.query(Q)[0] < 170
+        l = np.arange(len(Q)) * 2.0
+        for i, way in ((0, l), (-1, l[::-1])):  # an end on the route moves to where the photo shows the route
+            d, k = tree.query(Q[i])
+            if d < 7:
+                Q = Q + (C[k] - Q[i]) * (1 - ss(way, 0, min(30, l[-1])))[:, None]
+        near = tree.query(Q)[0] < (300 if t == "track" else 800)
         idx = np.nonzero(near)[0]
         for run in np.split(idx, np.nonzero(np.diff(idx) > 1)[0] + 1):
             if len(run) > 4:

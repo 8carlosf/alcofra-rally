@@ -9,6 +9,7 @@ import shapely, rasterio
 from rasterio.windows import from_bounds
 from line import spline, resample
 from side_roads import side_ways, OSM, xy, F, ss
+from junctions import surfaces, mesh, mouths, NEAR
 
 OUT = "public/data"
 os.makedirs(OUT, exist_ok=True)
@@ -63,7 +64,7 @@ CUTS = [
     (740, 900, 1, 1.2, 0.9),
     (930, 1100, 1, 3.2, 1.6),
     (1330, 1420, 1, 3, 0.8),
-    (1520, 1680, 1, 2.2, 0.9),
+    (1520, 1630, 1, 2.2, 0.9),
     (2380, 2480, 1, 3.2, 0.9),
     (2700, 2860, 1, 2.6, 0.8),
     (2960, 3040, 1, 2.4, 0.8),
@@ -152,6 +153,14 @@ fix = [EZ[et.query_ball_point(p, 1.5)].mean() - z for p, z in zip(EP, EZ)]
 for (k, e), dz in zip(ends, fix):
     l = LS[k] if e == 0 else LS[k][::-1]
     Zs[k] = Zs[k] + dz * (1 - ss(l, 0, min(40, l.max())))
+# One that ends partway along another meets it there.
+for k, e in ends:
+    for j in range(len(ways)):
+        d_ = np.hypot(*(ways[j][0] - ways[k][0][e]).T)
+        i = d_.argmin()
+        if j != k and d_[i] < 3 and 2 < i < len(d_) - 3:
+            l = LS[k] if e == 0 else LS[k][::-1]
+            Zs[k] = Zs[k] + (Zs[j][i] - Zs[k][e]) * (1 - ss(l, 0, min(40, l.max())))
 for k, (Q, wd, tr) in enumerate(ways):
     z = Zs[k]
     mm, t, u, of, road, hf, _ = near_road(Q)
@@ -173,20 +182,53 @@ SH = np.concatenate(SH)
 SW = np.concatenate(SW)
 stree = cKDTree(SP)
 print("side roads", len(ways), "km", round(len(SP) * 2 / 1000, 1))
+paved, earth, fill = surfaces(C, N, W, ways)
 
 
-def height(P, sink=True):
+def side_height(P):
+    """Height of the side roads: they meet the edge of the main road level with it."""
+    d_, i = stree.query(P, k=4)
+    w = 1 / (d_ + 0.2) ** 2
+    z = (SH[i] * w).sum(1) / w.sum(1)
+    m, _, _, off, road, half, _ = near_road(P)
+    a = 1 - ss(off - half, 0, 12)
+    z[m] = z[m] * (1 - a) + road * a
+    return z
+
+
+# The rounded corners are road too, for the ground and the plants.
+if len(fill):
+    z = side_height(fill)
+    SP, SH, SW = np.vstack([SP, fill]), np.r_[SH, z], np.r_[SW, np.full(len(fill), 0.8)]
+    stree = cKDTree(SP)
+
+
+# Every corner of a 1 m cell of ground that a junction touches.
+under = shapely.union_all([paved, earth]).buffer(1.5)
+shapely.prepare(under)
+
+
+def height(P, sink=True, cell=1.0):
+    """Height of the ground. `cell` is how far apart its points are: wide ones need a wider dip, or the ground would cut through the side roads."""
     q, m, off, half = ground_main(P)
-    ds, i = stree.query(P, distance_upper_bound=12)
-    s = np.isfinite(ds)
-    i = i[s]
-    e = ds[s] - SW[i]
-    a = 1 - ss(e, 0.4, 5)
+    ds, i = stree.query(P, k=3, distance_upper_bound=24)
+    s = np.isfinite(ds[:, 2])
+    w = 1 / (ds[s] + 0.3) ** 2
+    level = (SH[i[s]] * w).sum(1) / w.sum(1)
+    i, ds = i[s, 0], ds[:, 0]
+    cell = np.broadcast_to(cell, len(P))[s]
+    e = ds[s] - SW[i] - cell * 1.4
+    a = 1 - ss(e, 0, 5)
     full = np.full(len(P), 1e3)
     full[m] = off - half
-    a = a * ss(full[s], 1.2, 5)
-    q[s] = q[s] * (1 - a) + (SH[i] - (0.3 * (1 - ss(e, -0.3, 0.3)) if sink else 0)) * a
+    a = a * ss(full[s], 0, 1.5)
+    # Next to the main road the ground stays up to hold its verge, except where the side road itself comes in.
+    verge = np.where((full[s] < 3.8) & (e > 0), q[s] - 0.15, -1e3)
+    q[s] = q[s] * (1 - a) + (level - ((0.12 + 0.07 * cell) * (e < 0) if sink else 0)) * a
+    q[s] = np.maximum(q[s], verge)
     if sink:
+        u = shapely.contains_xy(under, P[:, 0], P[:, 1])
+        q[u] = np.minimum(q[u], side_height(P[u]) - 0.15)
         q[m] -= 0.35 * np.clip((0.7 - (off - half)) / 0.5, 0, 1)
     return q
 
@@ -202,7 +244,8 @@ def dist(x, y, s):
 
 def split(x, y, s):
     k = dist(x, y, s)
-    if s > 32 and k < (6 if s == 64 else s * 0.6):
+    side = s > 64 and stree.query([x + s / 2, y + s / 2])[0] < s * 0.71 + 6
+    if s > 32 and k < (6 if s == 64 else s * 0.6) or side and (s > 256 or s > 128 and k < 500 or k < 90):
         for a in (0, s / 2):
             for b in (0, s / 2):
                 split(x + a, y + b, s / 2)
@@ -213,7 +256,7 @@ def split(x, y, s):
 R = 16384
 split(O[0] - R / 2, O[1] - R / 2, R)
 P = np.vstack([np.c_[X.ravel(), Y.ravel()] for x, y, s in tiles for g in [np.arange(-1, CELLS + 2) * s / CELLS] for X, Y in [np.meshgrid(x + g, y + s - g)]])
-Z = height(P).reshape(len(tiles), -1)
+Z = height(P, cell=np.repeat([t[2] / CELLS for t in tiles], (CELLS + 3) ** 2)).reshape(len(tiles), -1)
 lo = Z.min(1)
 rg = np.maximum(Z.max(1) - lo, 0.01)
 np.round((Z - lo[:, None]) / rg[:, None] * 65535).astype("<u2").tofile(OUT + "/ground.bin")
@@ -404,7 +447,7 @@ for q in hs:
     f = np.array([-e[1], e[0]])
     cor = np.array([np.array(q[:2]) + e * a * q[2] / 2 + f * b * q[3] / 2 for a in (-1, 0, 1) for b in (-1, 0, 1)])
     z = height(cor, False)
-    H2.append([*rel(q[:2]), round(float(z.max()), 2), round(float(z.min()), 2), round(q[2], 1), round(q[3], 1), round(q[4], 3), q[5]])
+    H2.append([*rel(q[:2]), round(float(z.max()), 2), round(float(z.min()), 2), round(q[2], 1), round(q[3], 1), round(q[4], 3), *q[5:]])
 lines = []
 for e in OSM:
     if e["type"] == "way" and e.get("tags", {}).get("power") == "minor_line":
@@ -417,16 +460,28 @@ for e in json.load(open(".cache/wind.json"))["elements"]:
     p = np.array([F.transform(e["lon"], e["lat"])])
     if tree.query(p)[0][0] < 8000:
         wind.append([*rel(p[0]), round(float(height(p)[0]), 1)])
+ribbons = []
+for Q, wd, tr, z, lean in ways:  # near the route the surfaces take over
+    k = np.arange(len(Q))
+    d_ = tree.query(Q)[0]
+    keep = np.nonzero((d_ > NEAR - 4) & ((d_ < 170) | (k % 3 == 0) | (k == len(Q) - 1)))[0]
+    for run in np.split(keep, np.nonzero(np.diff(keep) > 3)[0] + 1):
+        if len(run) > 1:
+            ribbons.append({"width": wd, "track": tr, "points": [[*rel(Q[i]), round(float(z[i]), 2), round(float(lean[i]), 2)] for i in run]})
+flat = []
+for area, track in ((paved, False), (earth, True)):
+    P_, index = mesh(area)
+    z = side_height(P_)
+    flat.append({"track": track, "points": [v for p, h_ in zip(P_, z) for v in (*rel(p), round(float(h_), 3))], "index": index.ravel().tolist()})
 json.dump(
     {
         "length": (n - 1) * STEP,
         "origin": O.tolist(),
         "cells": CELLS,
         "tiles": [[x - O[0], O[1] - y - s, s, round(float(a), 3), round(float(b), 4)] for (x, y, s), a, b in zip(tiles, lo, rg)],
-        "ways": [
-            {"width": wd, "track": tr, "points": [[*rel(p), round(float(v), 2), round(float(t), 2)] for p, v, t in zip(Q, z, lean)]}
-            for Q, wd, tr, z, lean in ways
-        ],
+        "ways": ribbons,
+        "junctions": flat,
+        "mouths": mouths(C, N, W, paved, earth, STEP),
         "houses": H2,
         "lines": lines,
         "turbines": wind,

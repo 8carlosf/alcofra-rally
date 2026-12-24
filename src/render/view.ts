@@ -26,7 +26,7 @@ export class View {
     const target = new THREE.WebGLRenderTarget(2048, 2048, { depthTexture: new THREE.DepthTexture(2048, 2048, THREE.FloatType) })
     return { half, target, camera: new THREE.OrthographicCamera(-half, half, half, -half, 0, 900), at: vec(1e9, 0, 0) }
   })
-  private shadowMaterial = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: shadowVertex, fragmentShader: shadowFragment, side: THREE.DoubleSide })
+  private shadowMaterial = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: shadowVertex, fragmentShader: shadowFragment, uniforms: { uEye: { value: this.camera.position } }, side: THREE.DoubleSide })
   private sun = vec(-0.5, 0.72, 0.62).normalize()
   private materials = new Map<string, THREE.ShaderMaterial>()
   /** Share of the full resolution. Drops when the machine cannot keep up. */

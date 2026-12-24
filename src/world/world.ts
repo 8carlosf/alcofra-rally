@@ -3,7 +3,7 @@ import type { View } from '../render/view'
 import { buildGround, type Tiles } from './ground'
 import { buildPlants } from './plants'
 import { PAINT } from './roadside'
-import { buildTarmac } from './tarmac'
+import { buildSideRoads, buildTarmac, type SideRoads } from './tarmac'
 import { buildThings, type Things } from './things'
 
 const load = async (name: string) => {
@@ -15,12 +15,13 @@ const load = async (name: string) => {
 /** Loads the baked data and fills the scene. Returns the road, and what to call when the camera has moved. */
 export async function buildWorld(view: View) {
   const [world, ...files] = await Promise.all([
-    load('world.json').then(r => r.json() as Promise<Tiles & Things>), ...['road.bin', 'ground.bin', 'kinds.bin', 'plants.bin'].map(name => load(name).then(r => r.arrayBuffer())),
-  ]) as [Tiles & Things, ...ArrayBuffer[]]
+    load('world.json').then(r => r.json() as Promise<Tiles & Things & SideRoads>), ...['road.bin', 'ground.bin', 'kinds.bin', 'plants.bin'].map(name => load(name).then(r => r.arrayBuffer())),
+  ]) as [Tiles & Things & SideRoads, ...ArrayBuffer[]]
   const [samples, heights, kinds, plants] = files, road = new Road(new Float32Array(samples), world.length), material = view.material.bind(view)
   view.scene.add(
     buildGround(world, new Uint16Array(heights), new Uint8Array(kinds), material('ground')),
-    buildTarmac(road, PAINT, material('road'), material('dry')),
+    buildTarmac(road, PAINT, world.mouths, material('road'), material('dry')),
+    buildSideRoads(world, material('road'), material('earth')),
     buildThings(road, world, material),
   )
   return { road, update: buildPlants(new Float32Array(plants), view.scene, material) }
