@@ -1,0 +1,323 @@
+# What each road looks like, written down while looking at Street View (images from 2023 to 2025). Nothing here is measured or copied from it.
+# road, metres from its start (tools/area.json), surface and paint, then what stands on the left and on the right. Each line holds until halfway to the next one.
+# Surface: n new dark, g grey, p pale, c cracked, s stone setts, d dirt. Paint: e edge lines, m middle line, - none.
+# Sides, with heights in metres: W granite wall, P plaster or concrete wall, H hedge, B earth bank, K rock face, D drop, G barrier, F open field, V vines, T trees, b bushes,
+# x wooden granary on stone feet, p poles, l street lamps, k kerb or gutter, h house at the road: storeys, then w white, y yellow, g granite, c bare concrete, r ruin.
+r01 58 ge | W2 H1 | W.8 F p
+r01 247 ge | b T | T p
+r01 437 ge | T p | T
+r01 626 ge | B1 b p | T p
+r01 815 ge | B1 T | T
+r01 1005 ge | B1 T | T
+r01 1194 ge | B1.5 T | T
+r01 1383 ge | B1.8 b | T
+r01 1573 g- | T | T F
+r01 1762 ge | B2.5 T p | B1.2 b
+r01 1951 ge | B1.5 T | H2 T
+r01 2140 ge | T p | b T
+r01 2330 ge | K2.5 T p | B1.2 T
+r01 2519 ge | B2.5 T | T
+r01 2708 ge | B2 T | H1.5 F
+r01 2898 ge | T | G T p
+r01 3087 ge | K4 | B1.8 T p
+r01 3276 ge | B1.5 T | T
+r02 92 ge | W1 h1w p | B.8 T
+r02 276 ge | F k | P1.6 h2c p
+r02 460 ge | B1 T p | P1.2 H4
+r02 644 ge | T | T
+r02 828 gem | T | B2 T
+r02 1012 gem | T | T
+r02 1197 gem | T | B2.8 b
+r02 1381 gem | b T | B1 T
+r02 1565 gem | b T | B1.2 T
+r02 1749 gem | T | B1 b
+r02 1933 ge | T | B.6 T
+r02 2117 gem | T p | B1.2 T
+r03 91 gem | K1.8 b | F T p
+r03 272 gem | B.6 b | K2.6 b
+r03 453 gem | T | B1 T
+r03 634 gem | K2 b | b
+r03 815 gem | B1 T | G b
+r03 996 gem | K2 b | G b
+r03 1177 gem | B2 b k | G b
+r03 1358 gem | B2.2 b k | G b
+r03 1539 gem | B2 b | G T
+r03 1720 gem | B2 b k | G T
+r03 1901 gem | B1.8 b | B1 b
+r03 2082 gem | B2 b | b F
+r03 2263 gem | b k | B2.5 b k
+r03 2444 gem | G F k | B2.5 T k
+r03 2625 gem | F | F
+r03 2806 gem | F b | B1.5 T p
+r03 2987 gem | F p | P1.8 T h2w
+r03 3168 gem | b F p | W2 h1w
+r03 3349 gem | P1 F p | B2.5 b
+r04 90 ge | s F T | P.8 H1.6 h2w p
+r04 270 gem | B1 T p h1w | P1 F
+r04 450 gem | T | b T
+r04 631 gem | B1 b | b F
+r04 811 gem | b T | b T
+r04 991 gem | B1 b T | B1 T
+r04 1171 gem | T | K2 T
+r04 1351 gem | B1.5 b | K2.8 b
+r04 1531 gem | B1.2 b | T
+r04 1712 gem | F p h1w | b T
+r04 1892 gem | F p | W1.6 h2c
+r04 2072 gem | B1.2 T | B.8 T
+r04 2252 gem | W1 T | W.6 F p
+r04 2432 gem | F p | x b
+r04 2612 gem | W1.4 T h2w p | V H1.4
+r04 2792 g- | W.6 h2c p | P1.2 F
+r04 2973 g- | F p | V b
+r04 3153 p- | b F p | F V
+r04 3333 p- | W.6 V p h2y | W1 V
+r05 94 g- | B1 b | b T
+r05 281 g- | T b p | T b
+r05 469 g- | T h1c | B2 T
+r05 656 g- | T b | B2 b
+r05 844 g- | T b | B1.5 T
+r05 1031 g- | B2 b | B2 b
+r05 1219 g- | T | F b
+r05 1407 g- | B1.8 b | b T
+r05 1594 g- | T | F B.8
+r05 1782 g- | T | B.8 T p
+r05 1969 g- | T | b F p
+r05 2157 g- | B.8 T | T p
+r05 2344 g- | T p | B1 T
+r05 2532 g- | T F | b T k
+r05 2719 g- | T p | B1.2 T k
+r06 93 gm | B1.2 h1g F | h1g F V
+r06 279 gm | b T | T
+r06 465 gm | B2.4 b | T
+r06 652 gm | B.6 b | T
+r06 838 gm | B1.6 T | b T
+r06 1024 gm | T | T
+r06 1210 gm | B1.2 T | B1 b
+r06 1396 gm | B1.2 b | b h1w T p
+r06 1582 gm | B1.8 F p | F T
+r06 1769 gm | F T | T
+r06 1955 gm | b F | T b
+r06 2141 gm | B1 T | W1.2 F T
+r06 2327 gm | B1.6 T | T
+r06 2513 gm | B1.4 T | T
+r07 88 gem | F | K1.8 T k p
+r07 265 gem | T | B2 T k
+r07 442 gem | G T | B2.4 T
+r07 618 gem | G F | B2.5 T
+r07 795 gem | W.8 h1w p | B1.4 b
+r07 972 gem | W.6 b p | B1.6 F T
+r07 1148 gem | T p | W1.4 V
+r07 1325 gem | G T p | B2.5 b
+r07 1501 gem | G b | b V F k
+r07 1678 gem | F h2w p | B1.6 F k h2w p
+r07 1855 gem | B1.4 T p | W.8 F k
+r07 2031 gem | P1 F T | W.8 F p
+r14 94 g- | F V | F h1c
+r14 281 g- | V | P1.2 F
+r14 468 g- | b F | B1.2 b
+r14 656 g- | b T | B2 b
+r19 76 g- | W1 h2w | V p
+r19 227 g- | P1 h2g T | W.6 b p
+r19 378 g- | P1.8 p | B1.4 V p
+r21 72 g- | P.8 h2w | W1.6 V T
+r22 41 s- | h1w | G T p
+r27 94 g- | B1.2 T p | h1r
+r27 281 g- | T | B1.6 T
+r27 469 gem | P1 h1y h2c k p | F k
+r27 656 g- | F T | b T
+r27 844 g- | b T | T
+r27 1031 g- | T | F T
+r27 1219 g- | W.8 T | W.6 b p
+r27 1406 s- | P1.8 T | F T h1w p
+r27 1593 s- | B1.2 V | T F
+r27 1781 g- | B1.6 b | T p
+r29 87 s- | h2g | W1 F h1g
+r29 261 g- | D F p | B1 W1.2
+r29 435 g- | b F | W1.8 F
+r29 609 g- | W1.4 h1g | W1.4 T p
+r29 782 s- | h1g | W1.4 h2g h1w
+r29 956 s- | h1r | B1.2 T p
+r30 85 g- | b T p | T F
+r30 254 g- | B.8 T | D F p
+r30 423 g- | W2.5 b | F V p
+r30 592 g- | W1.4 b | F p
+r03 3485 gem | F D | B2.2 b
+r03 3673 gem | G b | K2.2 b
+r03 3861 gem | b p | B1 T
+r03 4050 gem | b F p | B2 b
+r03 4238 gem | G T p | T
+r03 4426 gem | b T | B1.4 b
+r03 4615 g- | F T p | W1 F
+r03 4803 g- | W1 h2w | W1.8 h2g p
+r03 4991 ge | W1 F V | B.8 F p
+r03 5180 ge | b p | B1.8 T
+r03 5368 g- | W.8 F p | B2 b
+r03 5557 g- | W.4 F p | B1 T
+r03 5745 g- | W1 V F | W.8 h1g h2w
+r03 5933 g- | W1 V F | V p
+r03 6122 ge | b F | W1.4 V p
+r03 6310 ge | W1 T p | B.6 b
+r03 6498 g- | F T p | B1.2 F
+r03 6687 g- | P1.2 h2w p | V F
+r03 6875 g- | F h1w l | W.8 F l
+r03 7063 ge | W1 F | B1 b T p
+r03 7252 g- | F | W1.6 T h1c p
+r03 7440 g- | F V p | B2 b
+r03 7628 g- | V F h1r p | B1.8 b
+r03 7817 g- | b p h2g | h2c
+r03 8005 g- | T h1r p | W1.6 V
+r03 8194 g- | V F p | W1.2 h2w
+r03 8382 g- | F p | P.8 h2w F
+r03 8570 g- | b p | h1w T V
+r03 8759 ge | P.8 F | W2.4 h3g
+r03 8947 g- | T F p | V h3c
+r03 9135 g- | W1.6 F | P1 h1w l
+r03 9324 g- | B1 W1 F | P1.6 V h1g l
+r03 9512 g- | F T | T h1w l
+r03 9700 g- | k F T p | P1.2 h2y
+r03 9889 ce | W1 T p k | B1 T
+r03 10077 ce | W.8 F k p | P1 h2w
+r07 2180 gem | W1 h2w | P1 k T p
+r07 2370 gem | W.6 h1y T | b T
+r07 2559 gem | B.8 F h2w | W.6 F
+r07 2749 gem | B1 F | W.6 T p
+r07 2939 gem | F T p | P.8 F V
+r07 3128 gem | F V p | B2 T
+r07 3318 gem | F T | K2.2 b
+r07 3507 gem | G T | K3 b
+r07 3697 gem | F | F
+r07 3886 gem | G F | b F
+r07 4076 gem | F | b T
+r07 4266 gem | b F | G b T
+r07 4455 gem | F | b F
+r07 4645 gem | b F | b F
+r07 4834 gem | G F | b T
+r07 5024 gem | G F | B2 b
+r07 5214 gem | P.8 F h2w | W1 h1g p
+r07 5403 gem | V F | W1 h2g h1r p
+r07 5593 gem | P.6 k F p | W1.2 h2g h1r
+r07 5782 gem | k V F p | k h2g p
+r07 5972 gem | k b F p | W1.8 h1g V
+r07 6161 gem | T | B.8 T p
+r07 6351 gem | b T | K2.4 T
+r07 6541 gem | F p h2w | B1.4 T
+r07 6730 gem | F T | b T
+r07 6920 gem | T | B1.4 T
+r07 7109 gem | G T | K2.4 T
+r07 7299 ge | G T | B1 b
+r07 7489 ge | G T | B2.4 T
+r07 7678 gem | G T | B1 T
+r07 7868 gem | T | b T
+r07 8057 gem | G T | G F T
+r07 8247 gem | P.8 F | P.8 T
+r07 8436 gem | P1.4 k h1y p | P1 F V
+r07 8626 gem | W.8 F h1g | T
+r07 8816 gem | W.6 V k p | P.6 F
+r07 9005 gem | k T p | W.4 F p
+r07 9195 gem | k T | B1.2 T p
+r30 761 s- | h2g | h2y h1g
+r31 84 s- | W.6 b l | D b
+r31 252 s- | B1 F | D F p h1r
+r31 420 s- | B1.2 b | D T F
+r31 588 s- | V F h1r p | h1g F
+r32 74 g- | V | F p
+r32 221 g- | W1.4 V | F l T
+r32 369 g- | W.8 V | G F l
+r32 517 s- | W1.8 V p | P1 h1w h1g
+r35 84 s- | V p | W.8 F p
+r35 251 s- | P.8 h2y F | V T p
+r35 418 s- | P.8 F T | F l T
+r36 83 s- | h1w T | P.5 b F p
+r36 248 g- | P.6 T | W1.6 b
+r36 414 g- | P.6 V F | P.6 F
+r38 74 s- | W.6 F p | F T h1r
+r38 221 s- | W.8 F V p | W.8 F
+r38 369 s- | W1 F T | P.8 F p
+r39 65 g- | T | B.8 T
+r39 196 g- | T | W.8 T
+r39 327 g- | F b | b F T
+r40 64 s- | W1.2 h1y V | P.6 h2w F l
+r40 193 s- | W.6 V F | W.6 F p
+r41 92 g- | T | F T p
+r41 276 g- | B1.2 T | P.8 V h1w p
+r46 78 g- | P1 V h1w | P1 V p
+r46 235 s- | P1.8 h1w | h2g W1 F
+r48 71 s- | W2.2 b h2w | h1w h1y l
+r48 214 s- | B1 T | h1w h2c p
+r50 62 s- | W2.2 h1w | F p
+r50 186 s- | P.6 F p | h1y h2g
+r51 185 s- | B2 b h2c | V h1r p
+r52 62 g- | W1 h1r F p | P1 h1g
+r55 60 s- | B1.6 b h1g | F V p
+r55 179 s- | h1r h2c | h1g h1r p
+r56 57 g- | P1 h1w F | B1.2 F l
+r56 172 g- | F T | W1 V p
+r59 54 s- | F V h2w | P1.6 h1w b p
+r59 163 s- | W.8 F h2w | P1 F
+r60 53 s- | W1 h1y F | W1.2 V h2g
+r60 160 s- | h2g | W1.4 h2c p
+r63 50 s- | F V p | W1.2 h1r V
+r63 150 s- | P.6 F p | W1 F h1w
+r64 49 s- | W.6 F b | P1.2 h1w
+r64 147 s- | V F p | V h1g
+r65 48 s- | h2g h1w | F h1w p
+r65 144 s- | W1.4 h2y V | h1g F
+r66 48 g- | W.8 F h2y | P.8 h2w p
+r66 143 gm | F T p | F p
+r71 85 s- | B.8 T | T F p
+r73 83 s- | h1g F | h1g F p
+r76 76 s- | W.6 V F p | h1r W1 b
+r77 75 g- | P1.4 h2w V | h2c h1r
+r78 73 g- | B1.2 T l | P1.4 h1r V
+r79 70 s- | h1c F p | V h1r
+r80 68 gem | B.6 T | T
+r83 57 g- | W1.2 V | F T
+r84 57 g- | W1.6 V h2y | h2w F p
+r86 54 g- | B1 T | P.6 F h2w
+r99 38 g- | h2g h2w | h2w h1r
+r100 38 g- | P1 h2y V | W.8 h1y
+r103 37 d- | h1r F | F h1w p
+r104 36 s- | h1g | h2g
+r107 35 s- | P1.2 h2y h2w | F T p
+r108 35 g- | F h2w p | P1.6 h1y
+r109 35 g- | W1.4 h2y V | h2w p
+r110 33 g- | P1.4 T | b h1w p
+r113 31 g- | B1.2 T p | H1.2 h2w
+r114 32 s- | F x h2w | h1r h1c p
+r116 30 s- | h2g | W2 h1w
+r119 29 g- | P1 V | P1.2 h1y V
+r120 24 s- | W.6 F | W.6 F p
+r121 24 g- | b T | T
+r123 22 s- | b T p | P2 T
+r124 22 g- | h1c x | F T
+r128 52 d- | W1.2 V p | P.4 D h1y
+r128 156 g- | B1 h1c | D T p
+r129 51 g- | F p | P.8 F b
+r129 154 s- | h1g F | W.6 F h2w p
+r130 48 g- | h1g F p | W.8 h1y
+r130 144 g- | P.8 F h1g | B.6 b F
+r131 81 s- | F V | W.8 h1w p
+r132 81 s- | F | P1 h2g V
+r133 76 s- | W1.8 h2g | W1 V h1g p
+r134 62 s- | F h1w | W.8 h2r p
+r135 53 d- | F p | h1g
+r136 47 g- | h2y | W1 F V p
+r137 46 s- | P.8 b h1w p | h2g
+r138 45 s- | h1g | h2w
+r139 44 s- | P.6 h1y p | h2g
+r140 40 s- | W.8 F h1g | F V p
+r141 38 s- | W.8 F | h1g F
+r142 38 s- | h1g | h2g P1.4
+r143 30 s- | h1g W.8 | W2 h2g
+r144 30 s- | h1g W1 | W1 h2g p
+r145 28 s- | D F | W2.4 h2w p
+r146 28 g- | V p | W.5 V
+r147 26 s- | F h1g | W1 F p
+r148 25 s- | F h1c | h1w p
+r149 24 s- | W1.2 h1w p | W.8 F
+r150 23 s- | P.8 F | W.8 V h1g
+r151 22 s- | W1.2 h1g | T
+r152 21 s- | W1 V h2c | F l
+r153 80 s- | k h2w | K4 T p
+r153 240 s- | W1.4 V T | h2g
+r153 401 gem | k F h1w | W1 F h1w p

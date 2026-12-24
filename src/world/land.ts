@@ -1,118 +1,119 @@
+import { footprint, type Part } from './marks'
 import type { Road } from '../road'
-import { groundHeight, type Tiles } from './ground'
+import { groundHeight } from './ground'
+import type { Loaded, Way } from './map'
 import { plantOf, TRUNKS } from './plants'
-import { BARRIERS, WALLS, type Along } from './roadside'
-import type { SideRoads } from './tarmac'
-import { BARRIER, EAVES, open, WALL, type Things } from './things'
+import type { Along } from './roadside'
+import { BARRIER, EAVES, WALL } from './things'
+import { cell, push, type Spot, type Where } from './where'
 
 /** Something that stops the car, seen from above: a line with round ends, `r` thick from its middle. A tree is a line without length. */
 export interface Solid { ax: number; az: number; bx: number; bz: number; r: number; /** Too high to look over. */ high?: boolean }
 
-/** The car may go this far off the tarmac, but not up or down banks steeper than this, nor further into a side road than its mouth. */
-const FIELD = 8, STEEP = 0.7, MOUTH = 1.5
-/** How far the limit may move sideways for each metre along the road, so that it turns the car back gently. */
-const TAPER = 0.4
-/** Height of the bumps off the tarmac. */
-const BUMP = 0.02
-/** Size of the squares that solid things are kept in, and how far from its middle the car reaches. */
-const CELL = 8, REACH = 2.5
+/** Height of the bumps off the tarmac, and how loose a dirt road is. */
+const BUMP = 0.02, DIRT = 0.5
+/** Ground steeper than this stops the car, like a wall. */
+const CLIFF = 1.05
+/** Size of the squares that solid things are kept in, and of those for trees, and how far from its middle the car reaches. */
+const CELL = 8, WOOD = 32, REACH = 2.6
+/** How far from the track the car may be before its place along it is looked for anew. */
+const LOST = 25
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b)
-const cell = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`
 
-/** The land as the car feels it: the height and grip under each wheel, and what stands in the way. */
+/** The land as the car feels it: the height and grip under each wheel, and what stands in the way. It can go anywhere those let it. */
 export class Land {
-  /** Where the car last was along the road. */
+  /** Where the car last was: along the track, and on which road. */
   s = 0
-  /** How far off the tarmac the car may go, for each metre along the road. */
-  readonly limits: Record<Along['side'], number[]>
+  on: Pick<Spot, 'which' | 's'> = { which: 0, s: 0 }
+  private ways: Way[]
+  private where: Where
   private ground: (x: number, z: number) => number
-  private cells = new Map<string, Solid[]>()
+  private cells = new Map<number, Solid[]>()
+  /** Trees and cliffs are only added to a square once the car comes near. */
+  private ready = new Set<number>()
+  private woods = new Map<number, number[]>()
+  private marks: [x: number, z: number, s: number][]
 
-  constructor(readonly road: Road, private world: Tiles & Things & SideRoads, heights: Uint16Array, plants: Float32Array) {
-    this.ground = groundHeight(world, heights)
-    this.limits = this.findLimits()
-    // Only the squares near the road are kept.
-    for (let s = 0; s <= road.length; s += CELL / 2) for (let u = -16; u <= 16; u += CELL / 2) { const p = road.beside(s, u); this.cells.set(cell(p.x, p.z), []) }
-
-    const run = (from: number, to: number, side: Along['side'], out: (s: number) => number, r: number, step: number, high = false) => {
-      const count = Math.ceil((to - from) / step), points = Array.from({ length: count + 1 }, (_, i) => this.beside(Math.min(from + i * step, to), side, out(from + i * step)))
-      for (let i = 0; i < count; i++) this.put(points[i], points[i + 1], r, high)
+  constructor({ ways, where, tiles, heights, plants, squares, posts }: Loaded, readonly route?: Road) {
+    this.ways = ways
+    this.where = where
+    this.ground = groundHeight(tiles, heights)
+    this.marks = route ? Array.from({ length: Math.ceil(route.length / 20) }, (_, i) => { const { x, z } = route.at(i * 20); return [x, z, i * 20] }) : []
+    ways.forEach(({ road, sides, length }) => {
+      const off = (s: number, side: Along['side'], out: number) => road.beside(s, (road.at(s).width / 2 + out) * (side === 'left' ? 1 : -1))
+      for (const [list, { out, half }] of [[sides.barriers, BARRIER], [sides.walls, WALL]] as const) for (const { from, to, side, ...wall } of list as (Along & { out?: number; height?: number })[])
+        for (let s = from, last = Math.min(to, length); s < last; s += 2) this.put(off(s, side, wall.out ?? out), off(Math.min(s + 2, last), side, wall.out ?? out), half, (wall.height ?? 0) > 1.4)
+    })
+    for (const { houses, bridges } of squares) {
+      for (const [x, z, , , length, depth, angle, kind] of houses) {
+        const c = Math.cos(angle), n = Math.sin(angle), parts: Part[] = typeof kind === 'string' ? footprint(kind, length, depth) : [[0, 0, length - EAVES, depth - EAVES]]
+        for (const [u, v, w, d] of parts) {
+          const corners = [[w, d], [w, -d], [-w, -d], [-w, d]].map(([a, b]) => ({ x: x + (u + a / 2) * c + (v + b / 2) * n, z: z - (u + a / 2) * n + (v + b / 2) * c }))
+          corners.forEach((corner, i) => this.put(corner, corners[(i + 1) % 4], 0, true))
+        }
+      }
+      for (const { x, z, dx, dz, half, span, walls } of bridges) for (const side of walls) {
+        const long = span / 2 + 2.5, a = x + dz * side * half, b = z - dx * side * half
+        this.put({ x: a - dx * long, z: b - dz * long }, { x: a + dx * long, z: b + dz * long }, 0.25)
+      }
     }
-    for (const side of ['left', 'right'] as const) run(0, road.length, side, s => this.limits[side][Math.min(Math.round(s), this.limits[side].length - 1)], 0, 1)
-    for (const s of [0, road.length]) this.put(this.beside(s, 'left', FIELD), this.beside(s, 'right', FIELD), 0)
-    for (const [list, { out, half }] of [[BARRIERS, BARRIER], [WALLS, WALL]] as const)
-      for (const stretch of list) for (const { from, to, side } of open(stretch, world.mouths)) run(from, Math.min(to, road.length), side, () => out, half, 2, 'height' in stretch && Number(stretch.height) > 1.4)
-    for (const [x, z, , , length, depth, angle] of world.houses) {
-      const w = (length - EAVES) / 2, d = (depth - EAVES) / 2, c = Math.cos(angle), n = Math.sin(angle)
-      const corners = [[w, d], [w, -d], [-w, -d], [-w, d]].map(([a, b]) => ({ x: x + a * c + b * n, z: z - a * n + b * c }))
-      corners.forEach((corner, i) => this.put(corner, corners[(i + 1) % 4], 0, true))
-    }
-    for (let i = 0; i < plants.length; i += 4) {
-      const { kind, size } = plantOf(plants[i + 3]), at = { x: plants[i], z: plants[i + 2] }
-      if (kind < TRUNKS.length) this.put(at, at, TRUNKS[kind] * size)
-    }
+    for (const row of posts) for (const p of row) this.put(p, p, 0.15)
+    for (let i = 0; i < plants.length; i += 4) if (plantOf(plants[i + 3]).kind < TRUNKS.length) push(this.woods, cell(plants[i], plants[i + 2], WOOD), i)
+    this.plants = plants
   }
+  private plants: Float32Array
 
-  private beside(s: number, side: Along['side'], out: number) { return this.road.beside(s, (this.road.at(s).width / 2 + out) * (side === 'left' ? 1 : -1)) }
-
+  /** Adds something solid to every square from which the car could touch it, or to one. */
   private put(a: { x: number; z: number }, b: { x: number; z: number }, r: number, high = false) {
     const solid = { ax: a.x, az: a.z, bx: b.x, bz: b.z, r, high }, far = REACH + r, first = (p: number, q: number) => Math.floor((Math.min(p, q) - far) / CELL), last = (p: number, q: number) => Math.floor((Math.max(p, q) + far) / CELL)
-    for (let i = first(a.x, b.x); i <= last(a.x, b.x); i++) for (let j = first(a.z, b.z); j <= last(a.z, b.z); j++) this.cells.get(`${i},${j}`)?.push(solid)
+    for (let i = first(a.x, b.x); i <= last(a.x, b.x); i++) for (let j = first(a.z, b.z); j <= last(a.z, b.z); j++) push(this.cells, i * 1e5 + j, solid)
   }
 
-  private findLimits() {
-    const { road, world } = this, count = Math.ceil(road.length) + 1
-    const [left, right] = (['left', 'right'] as const).map(side => Array.from({ length: count }, (_, s) => {
-      this.s = s
-      let out = 1, a = this.beside(s, side, out)
-      for (; out < FIELD; out += 0.5) {
-        const b = this.beside(s, side, out + 0.5), on = this.beside(s + 1, side, out + 0.5), { dx, dz } = road.at(s)
-        // The second part is the inside of a tight bend, where the lines across the road meet.
-        if (Math.abs(this.height(b.x, b.z) - this.height(a.x, a.z)) > STEEP * 0.5 || (s + 1 < road.length && (on.x - b.x) * dx + (on.z - b.z) * dz < 0.3)) break
-        a = b
-      }
-      return out
-    }))
-    const limits = { left, right }
-    for (const [from, to, side] of world.mouths) for (let s = Math.floor(from); s <= to + 1; s++) { const list = limits[side === 1 ? 'left' : 'right']; list[s] = Math.min(list[s], MOUTH) }
-    // A side road may run along beside the route for a while.
-    const marks = Array.from({ length: Math.ceil(road.length / 20) }, (_, i) => road.at(i * 20))
-    const keepOff = (x: number, z: number) => {
-      const far = marks.map(p => (p.x - x) ** 2 + (p.z - z) ** 2), least = Math.min(...far)
-      if (least > 900) return
-      const { s, u, at } = road.near(x, z, far.indexOf(least) * 20), out = Math.abs(u) - at.width / 2, list = limits[u > 0 ? 'left' : 'right']
-      if (out > 0) for (let i = Math.max(Math.floor(s) - 1, 0); i <= Math.min(s + 2, count - 1); i++) list[i] = Math.min(list[i], Math.max(out - 0.3, MOUTH))
+  /** Adds the trees and cliffs to a square. */
+  private fill(key: number, x: number, z: number) {
+    this.ready.add(key)
+    const { plants, ground } = this, x0 = Math.floor(x / CELL) * CELL, z0 = Math.floor(z / CELL) * CELL, add = (x: number, z: number, r: number) => push(this.cells, key, { ax: x, az: z, bx: x, bz: z, r })
+    for (const at of new Set([-4, CELL + 4].flatMap(a => [-4, CELL + 4].map(b => cell(x0 + a, z0 + b, WOOD))))) for (const i of this.woods.get(at) ?? []) {
+      const { kind, size } = plantOf(plants[i + 3]), r = TRUNKS[kind] * size, far = REACH + r, a = plants[i], b = plants[i + 2]
+      if (a > x0 - far && a < x0 + CELL + far && b > z0 - far && b < z0 + CELL + far) add(a, b, r)
     }
-    for (const { points } of world.junctions) for (let i = 0; i < points.length; i += 3) keepOff(points[i], points[i + 1])
-    for (const { points, width } of world.ways) points.forEach(([x, z], i) => {
-      const a = points[Math.max(i - 1, 0)], b = points[Math.min(i + 1, points.length - 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
-      for (const k of [-0.5, 0, 0.5]) keepOff(x + (b[1] - a[1]) / l * width * k, z - (b[0] - a[0]) / l * width * k)
-    })
-    for (const list of [left, right]) {
-      for (let i = 1; i < count; i++) list[i] = Math.min(list[i], list[i - 1] + TAPER)
-      for (let i = count - 2; i >= 0; i--) list[i] = Math.min(list[i], list[i + 1] + TAPER)
+    for (let a = x0 - 2.5; a < x0 + CELL + 3; a++) for (let b = z0 - 2.5; b < z0 + CELL + 3; b++) {
+      const y = ground(a, b)
+      if (Math.max(Math.abs(ground(a + 0.5, b) - ground(a - 0.5, b)), Math.abs(ground(a, b + 0.5) - ground(a, b - 0.5))) < CLIFF || this.where.covered(a, b, 1.2) || (this.where.flat(a, b)?.y ?? -Infinity) > y) continue
+      add(a, b, 0.5)
     }
-    this.s = 0
-    return limits
   }
 
   private look(x: number, z: number) {
-    const { s, u, at } = this.road.near(x, z, this.s), out = Math.abs(u) - at.width / 2, mouth = this.world.mouths.find(m => m[2] === Math.sign(u) && s >= m[0] && s <= m[1])
-    // The verge beside the tarmac tucks under the ground, see buildTarmac. In a mouth the side road carries on level.
-    const drop = out <= 0 ? 0 : mouth ? (out < 3 ? 0.02 : 1e9) : out < 1.2 ? 0.02 + 0.025 * out : out < 1.9 ? 0.05 + (out - 1.2) * 0.45 / 0.7 : 1e9
-    const road = at.y + at.bank * u - drop
-    return { s, y: out <= 0 ? road : Math.max(road, this.ground(x, z)), loose: mouth?.[3] ? 0 : clamp(out / 0.3, 0, 1) }
+    const spot = this.where.nearest(x, z), dirt = spot && spot.out <= 0 && this.ways[spot.which].sides.paint.some(p => p.fresh === -2 && spot.s >= p.from && spot.s < p.to)
+    if (spot && spot.out <= 0) return { spot, y: spot.at.y + spot.at.bank * spot.u, loose: dirt ? DIRT : 0 }
+    const flat = this.where.flat(x, z), out = spot?.out ?? 9, ground = this.ground(x, z)
+    if (flat && flat.y > ground) return { spot, y: flat.y, loose: flat.top === 2 ? DIRT : 0 }
+    // The verge beside the road tucks under the ground, see buildTarmac.
+    const verge = spot && out < 1.9 ? spot.at.y + spot.at.bank * spot.u - (out < 1.2 ? 0.02 + 0.025 * out : 0.05 + (out - 1.2) * 0.45 / 0.7) : -Infinity
+    return { spot, y: Math.max(verge, ground), loose: clamp(out / 0.3, 0, 1) }
   }
 
-  /** Height of what can be seen here, near the car. */
+  /** Height of what can be seen here. */
   height(x: number, z: number) { return this.look(x, z).y }
 
   /** What a wheel stands on: height, and how loose it is from 0 (tarmac) to 1. */
   under(x: number, z: number) {
-    const { s, y, loose } = this.look(x, z)
-    this.s = s
+    const { spot, y, loose } = this.look(x, z)
+    if (spot) this.on = spot
+    if (this.route) this.follow(this.route, x, z)
     return { y: y + loose * BUMP * (Math.sin(x * 2.3 + z * 1.1) + Math.sin(z * 2.9 - x * 0.7)) / 2, loose }
   }
+  /** Keeps up with the place along the track, also when the car comes back to it somewhere else. */
+  private follow(route: Road, x: number, z: number) {
+    const { s, at } = route.near(x, z, this.s)
+    if (Math.hypot(at.x - x, at.z - z) < LOST) { this.s = s; return }
+    let far = LOST ** 2
+    for (const [a, b, s] of this.marks) { const d = (a - x) ** 2 + (b - z) ** 2; if (d < far) { far = d; this.s = s } }
+  }
+
+  /** The road the car is on, or was last. */
+  get way() { return this.ways[this.on.which] }
 
   /** How much of the way from one point to another is free of houses and high walls, from 0 to 1. */
   sight(ax: number, az: number, bx: number, bz: number) {
@@ -127,5 +128,9 @@ export class Land {
   }
 
   /** What the car could touch from here. */
-  solids(x: number, z: number): readonly Solid[] { return this.cells.get(cell(x, z)) ?? [] }
+  solids(x: number, z: number): readonly Solid[] {
+    const key = cell(x, z, CELL)
+    if (!this.ready.has(key)) this.fill(key, x, z)
+    return this.cells.get(key) ?? []
+  }
 }

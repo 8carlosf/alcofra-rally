@@ -17,7 +17,10 @@ const BACK = 0.5, FASTER = 0.12
 /** Where the drive begins, and how far from the end it is over. */
 const START = 8, END = 12
 
-/** One drive along the road: the car, the camera behind it, and the end. */
+/** Where driving freely begins: on the first road, in the middle of Alcofra. */
+const MIDDLE = 3300
+
+/** One drive: the car, the camera behind it, and the end if there is one. */
 export class Ride {
   readonly drive: Drive
   readonly car: Car
@@ -43,13 +46,16 @@ export class Ride {
     this.car = choice.build(view.material.bind(view))
     this.car.group.rotation.order = 'YXZ'
     view.scene.add(this.car.group, this.car.trail)
-    this.put(START)
+    if (land.route) this.put(START)
+    else { land.on = { which: 0, s: MIDDLE }; this.put() }
   }
 
-  /** Puts the car on the middle of the road, pointing the right way. Starts again from the beginning once the end is reached. */
-  put(s = this.done ? START : Math.max(this.land.s, START)) {
-    const { x, z, dx, dz, grade } = this.land.road.at(s)
-    this.land.s = s
+  /** Puts the car on the middle of the road, pointing the right way. Starts a track again from the beginning once its end is reached. Without a track it is the nearest road, the way the car was going. */
+  put(s = this.done ? START : this.land.s) {
+    const { land, drive } = this, { route, on } = land, { road } = land.way
+    s = route ? Math.min(Math.max(s, START), route.length - END) : Math.min(Math.max(on.s, Math.min(START, road.length / 2)), road.length - Math.min(START, road.length / 2))
+    const at = (route ?? road).at(s), back = !route && at.dx * Math.sin(drive.heading) + at.dz * Math.cos(drive.heading) < 0 ? -1 : 1, { x, z } = at, dx = at.dx * back, dz = at.dz * back, grade = at.grade * back
+    if (route) land.s = s
     this.done = false
     this.drive.put(x, z, Math.atan2(dx, dz))
     this.angle = this.drive.heading
@@ -59,7 +65,7 @@ export class Ride {
   }
 
   update(dt: number, controls: Controls) {
-    const { drive, car, land } = this, left = land.road.length - land.s
+    const { drive, car, land } = this, left = land.route ? land.route.length - land.s : Infinity
     this.done ||= left < END
     // Near the end the car brakes by itself, to stop just short of it.
     if (drive.ahead > 0.5 && drive.ahead ** 2 > 12 * (left - END + 6)) controls = { ...controls, gas: 0, brake: 1 }
@@ -69,6 +75,7 @@ export class Ride {
     car.group.position.set(drive.x, drive.y, drive.z)
     car.group.rotation.set(-Math.atan(drive.grade), drive.heading, Math.atan(drive.lean))
     car.update(dt, this.moves)
+    this.view.headlights = this.lights ? car : undefined
     this.follow(dt)
   }
 
@@ -95,6 +102,9 @@ export class Ride {
     this.view.zoom(fov)
   }
 
-  show(on: boolean) { this.car.group.visible = this.car.trail.visible = on }
-  remove() { this.view.scene.remove(this.car.group, this.car.trail) }
+  show(on: boolean) {
+    this.car.group.visible = this.car.trail.visible = on
+    if (!on) this.view.headlights = undefined
+  }
+  remove() { this.view.headlights = undefined; this.view.scene.remove(this.car.group, this.car.trail) }
 }

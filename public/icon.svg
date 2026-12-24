@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke="#2a3440" stroke-width="3" stroke-linejoin="round">
+  <clipPath id="edge"><rect width="64" height="64" rx="13" /></clipPath>
+  <g clip-path="url(#edge)">
+    <path d="M0 0h64v64H0z" fill="#b4e0ea" stroke="none" />
+    <path d="M-4 38 20 9 34 25 45 15 68 40V70H-4Z" fill="#1a8576" />
+    <path d="M-4 49H68V70H-4Z" fill="#a9c47f" />
+  </g>
+  <!-- The car from the front: wheels, body, windscreen, grille, lamps. -->
+  <path d="M12 46h10v12H12zM42 46h10v12H42z" fill="#2a3440" />
+  <path d="M20 21h24l5 14 5 3v14H10V38l5-3Z" fill="#c93c2d" />
+  <path d="M23 25h18l3 10H20Z" fill="#f7eedc" />
+  <path d="M15 40h34v7H15z" fill="#2a3440" stroke="none" />
+  <circle cx="18" cy="43.5" r="4.5" fill="#f7eedc" stroke-width="2.5" />
+  <circle cx="46" cy="43.5" r="4.5" fill="#f7eedc" stroke-width="2.5" />
+</svg>

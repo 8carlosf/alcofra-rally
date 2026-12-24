@@ -17,6 +17,13 @@ it.each(CARS.map(car => [car.name, car.voice] as const))('the %s fires as often 
   }
 })
 
+it('only the turbo whistles, and only under gas', () => {
+  const { voice } = CARS.find(car => car.voice.turbo)!
+  const whistle = (turbo: number, gas: number) => { const { loop, rpm } = note({ ...voice, turbo }, 4000, gas); return pitch(loop, 28.5 * rpm / 60) }
+  expect(whistle(voice.turbo!, 1)).toBeGreaterThan(3 * whistle(0, 1))
+  expect(whistle(voice.turbo!, 0)).toBe(whistle(0, 0))
+})
+
 it('the V8 beats unevenly in each pipe, and that makes it burble', () => {
   // How long each pipe waits between two of its cylinders, in eighths of a cycle.
   const waits = [0, 1].map(pipe => { const at = V8.flatMap((p, k) => p === pipe ? [k] : []); return at.map((k, i) => (at[(i + 1) % 4] - k + 8) % 8) })

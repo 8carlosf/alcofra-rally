@@ -1,8 +1,7 @@
 import * as THREE from 'three'
 import { expect, it } from 'vitest'
-import { heights, plants, road, world } from '../baked'
+import { index, load, newLand, road } from '../baked'
 import type { View } from '../render/view'
-import { Land } from '../world/land'
 import { CARS } from './cars'
 import { pilot } from './pilot'
 import { CAMERAS, Ride } from './ride'
@@ -11,7 +10,7 @@ const DT = 1 / 30, view = { scene: new THREE.Scene(), camera: new THREE.Perspect
 const none = { gas: 0, brake: 0, steer: 0, handbrake: false }
 
 it.each(CARS.map(car => [car.name, car] as const))('the %s reaches the end and stops there, with the camera above the ground all the way', (_, choice) => {
-  const land = new Land(road, world, heights, plants), ride = new Ride(view, land, choice), { drive } = ride, eye = view.camera.position
+  const land = newLand(), ride = new Ride(view, land, choice), { drive } = ride, eye = view.camera.position
   for (let t = 0; t < 900 && !ride.done; t += DT) {
     ride.update(DT, pilot(road, drive, land.s))
     expect(eye.y - land.height(eye.x, eye.z), `camera at ${land.s}`).toBeGreaterThan(0.69)
@@ -26,8 +25,22 @@ it.each(CARS.map(car => [car.name, car] as const))('the %s reaches the end and s
   expect(land.s).toBeLessThan(10)
 })
 
+it('shines its headlights while they are on and the car is in view', () => {
+  const ride = new Ride(view, newLand(), CARS[0])
+  expect(view.headlights).toBeUndefined()
+  ride.lights = true
+  ride.update(DT, none)
+  expect(view.headlights).toBe(ride.car)
+  // On the left of the nose, at the height of a lamp.
+  expect(ride.car.lamp.x).toBeGreaterThan(0.4)
+  expect(ride.car.lamp.y).toBeGreaterThan(0.5)
+  expect(ride.car.lamp.z).toBeGreaterThan(1.5)
+  ride.show(false)
+  expect(view.headlights).toBeUndefined()
+})
+
 it('brakes by itself before the end', () => {
-  const land = new Land(road, world, heights, plants), ride = new Ride(view, land, CARS[0]), { drive } = ride
+  const land = newLand(), ride = new Ride(view, land, CARS[0]), { drive } = ride
   ride.put(road.length - 60)
   Object.assign(drive, { ahead: 22, rear: 22, gear: 2 })
   let hit = 0
@@ -36,8 +49,17 @@ it('brakes by itself before the end', () => {
   expect(hit).toBe(0)
 })
 
+it('jumps to either end of the road without leaving it or finishing', () => {
+  const land = newLand(), ride = new Ride(view, land, CARS[0])
+  for (const s of [road.length, 0]) {
+    ride.put(s)
+    expect(ride.done).toBe(false)
+    expect(Math.abs(land.s - s)).toBeLessThan(15)
+  }
+})
+
 it('puts a stuck car back on the road, pointing the right way', () => {
-  const land = new Land(road, world, heights, plants), ride = new Ride(view, land, CARS[0]), { drive } = ride
+  const land = newLand(), ride = new Ride(view, land, CARS[0]), { drive } = ride
   ride.put(3000)
   for (let t = 0; t < 4; t += DT) ride.update(DT, { ...none, gas: 1, steer: 1 })
   ride.put()
@@ -49,7 +71,7 @@ it('puts a stuck car back on the road, pointing the right way', () => {
 })
 
 it('looks round, stays out of houses, and goes back behind the car, sooner at speed', () => {
-  const land = new Land(road, world, heights, plants), ride = new Ride(view, land, CARS[0]), { drive } = ride, eye = view.camera.position
+  const land = newLand(), ride = new Ride(view, land, CARS[0]), { drive } = ride, eye = view.camera.position
   /** How far the camera is from straight behind, in radians. */
   const round = () => { const a = Math.atan2(drive.x - eye.x, drive.z - eye.z) - drive.heading; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) }
   const after = (speed: number) => {

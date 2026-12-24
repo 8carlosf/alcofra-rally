@@ -1,6 +1,6 @@
 # The cars
 
-All are drawn in code: `src/car/body.ts` has the parts they share, `starlet.ts`, `mazda.ts` and `elcamino.ts` the shape of each. Photos were only looked at: none is copied, traced or shipped. The number plates are made up from the names of the models and engines. Never use a real one.
+All are drawn in code: `src/car/body.ts` has the parts they share, `starlet.ts`, `mazda.ts`, `elcamino.ts` and `alpine.ts` the shape of each. The A110 is too round for the flat sides of `body.ts`: `shell.ts` pulls a smooth skin over a net of points, and cuts its doors, glass and lamps out of that skin. Photos were only looked at: none is copied, traced or shipped. The number plates are made up from the names of the models and engines. Never use a real one.
 
 ## Toyota Starlet KP61, 3-door
 
@@ -43,6 +43,17 @@ Silver over dark grey, after photos of the real car: a cowl hood, four square la
 | Track | 1,486 front, 1,468 rear | both, for the wheels it came with |
 | Wheels | 652 across, 245 wide | 245/45 R17, a guess. Only the 17 inches are known. The 205/75 R14 it came with are 663 across |
 
+## Alpine A110, 2017
+
+Blue, after photos of the car from the front, the side and the back: round lamps beside slanting ones, a hollow along the door, a rear window that wraps round, slots over the engine, one exhaust in the middle and silver wheels with five pairs of spokes. The name stands across the nose and under the lip of the tail, and the tail lamps are two crossed bars. Its body leans and dives 30% as much as those of the old cars (`lean` in `ALPINE`), a guess for a low, stiff car.
+
+| | mm | Source |
+|---|---|---|
+| Length, width, height | 4,180, 1,798, 1,252 | [Top Gear](https://www.topgear.com/car-reviews/alpine/a110/18l-turbo-2dr-dct/spec) and others, seen in search results |
+| Wheelbase | 2,420 | [Goo-net](https://www.goo-net-exchange.com/catalog/ALPINE__A110/10126030/) |
+| Track | 1,555 front, 1,550 rear | Goo-net for the [GTS](https://www.goo-net-exchange.com/catalog/ALPINE__A110/10157672/), seen in search results. It gives 1,570 and 1,565 for others |
+| Wheels | 646 across, 220 wide | 235/40 R18 at the back, Goo-net. The front ones are 205/40 and a little smaller, but the model has one size, with a width in between |
+
 Everything else on the cars (glass, doors, overhangs, lamps) is judged by eye. The rear of the Starlet follows photos of other KP61s.
 
 ## Driving
@@ -54,14 +65,18 @@ The aim is real behaviour that is easy to live with. Weight, power, gears, weigh
 - The handbrake with some steering starts a slide. Too much speed or gas in a bend does too.
 - Full gas from standing still spins the Starlet's wheels through first gear and into second. The Mazda is heavier and weaker, and grips.
 - The El Camino spins its wheels through first gear and most of second. It is heavy at the front, but the gas pushes its tail out.
+- The A110 has its engine behind the seats and modern tyres. It slides less than the others under gas, but the handbrake turns it round as easily.
 - Steering gently with some gas holds the road.
+- Standing still with the handbrake on, gas spins the rear wheels while the front ones hold the car. A real handbrake locks the rear wheels: this is a line lock, for the fun of it. It works when the engine beats the grip of the tyres, so in first gear for all four.
+- The clutch lets the engine turn freely. Let go with the engine above the speed of the wheels, it pulls up to 1.8 times as hard until they meet, so even the Mazda spins its wheels.
+- The car changes gear by itself, and the driver can force a change. A gear forced up is kept for at least 3 seconds (`KEEP`), or the car would change straight back down. A forced change down that would turn the engine too fast is refused.
 
-| | Starlet | Mazda | El Camino |
-|---|---|---|---|
-| Weight without driver | 700 kg, Toyota | 850 kg, a [listing](https://www.autotrader.com.au/mazda/808/dimensions/1977) for the Super Deluxe | 1,470 kg, motor-car.net, with the 305 V8 it could be bought with |
-| Power as sold | 72 PS, Toyota | 44 kW, an Australian listing for the 1.3 | 355 hp (265 kW), [GM](https://www.eecis.udel.edu/~davis/z28/zz4/zz4.pdf) |
-| 0 to 100 km/h in the model | about 7.7 s | about 10.8 s | about 6 s |
-| Top speed in the model | 177 km/h | 165 km/h | 271 km/h, surely too high |
+| | Starlet | Mazda | El Camino | A110 |
+|---|---|---|---|---|
+| Weight without driver | 700 kg, Toyota | 850 kg, a [listing](https://www.autotrader.com.au/mazda/808/dimensions/1977) for the Super Deluxe | 1,470 kg, motor-car.net, with the 305 V8 it could be bought with | 1,103 kg, [auto-data](https://www.auto-data.net/en/alpine-a110-2017-1.8-252hp-automatic-32274) |
+| Power as sold | 72 PS, Toyota | 44 kW, an Australian listing for the 1.3 | 355 hp (265 kW), [GM](https://www.eecis.udel.edu/~davis/z28/zz4/zz4.pdf) | 252 hp (185 kW), Goo-net |
+| 0 to 100 km/h in the model | about 7.7 s | about 10.8 s | about 6 s | about 4.9 s. Alpine says 4.5 |
+| Top speed in the model | 177 km/h | 165 km/h | 271 km/h, surely too high | about 236 km/h |
 
 The two small engines get 1.4 times their real power (`tuned`), because the real ones would crawl up these hills. One listing gives 12.9 s for a 1.3 Starlet of 1983. The gears and the balance of both are guesses. The V8 has its real power.
 
@@ -71,18 +86,26 @@ More about the El Camino:
 - **Gears: a guess.** The 200-4R automatic, 2.74, 1.57, 1 and 0.67, with a 3.73 axle. motor-car.net lists both for these cars, and the [Monte Carlo SS](https://montecarloss.com/SS_FAQ_5.html) of the same years, a sister car, had them. A car with another engine may well have another gearbox or axle.
 - **Balance.** 58% on the front, a listing for 1987 seen only in search results, with another engine.
 - **Automatic.** Its converter is modelled as a clutch that slips below 2,000 rpm. The extra torque a real one gives when pulling away is left out. It changes up by engine speed, so spinning wheels make it change early.
-- **Air drag** is the same number for all three cars, so its top speed is too high. The road is too short and twisty to reach it.
+- **Air drag** is the same number for all four cars, so its top speed is too high. The road is too short and twisty to reach it.
 
-Not there yet: jumping over crests, damage, and cars other than these three.
+More about the A110:
+
+- **Torque.** 320 Nm from 2,000 rpm and 252 hp at 6,000 (Goo-net). The curve in the model stays between 300 and 330 Nm from 2,100 to 5,000.
+- **Gears.** 3.615, 2.368, 1.515, 1.156, 0.926, 0.843 and 0.707, with two axle ratios, 3.789 and 4.235 (Goo-net). Which gears use which is not said. The model gives the first five 4.235, because only then do the steps between the gears shrink evenly.
+- **Balance.** 44% on the front, as Alpine claims. Autocar measured 43. Seen in search results.
+- **Tyres.** `grip` 1.1 makes them hold a tenth better than those of the older cars, a guess.
+- **Red.** From 6,650 rpm, [WhichCar](https://www.whichcar.com.au/reviews/2018-alpine-a110-review). PistonHeads says 7,000.
+
+Not there yet: jumping over crests, damage, and cars other than these four.
 
 ## On the road
 
 `src/world/land.ts` tells the car what is under each wheel and what stands in the way. `ride.ts` puts the car, the camera behind it and the end of the road together.
 
 - **Height.** Each wheel takes its own height from the road, the verge or the ground, and the car pitches and leans to match. Hills pull it down them. The car would also follow the tilt of the tarmac in bends, but the baked road has none: it is flat from side to side everywhere.
-- **Off the tarmac** 40% of the grip is gone, a tenth of the weight drags, and there are bumps of up to 2 cm. Verge, dirt and grass all feel the same.
+- **Off the tarmac** 40% of the grip is gone at speed, 8% of the weight drags, and there are bumps of up to 2 cm. Wheels that turn slowly bite into the ground and lose only 4%, and the car feeds the gas in, so they do not spin right away. From a standstill with full gas the cars can climb dirt banks of about 30 to 50%. Verge, dirt and grass all feel the same.
 - **Solid things** are walls, barriers, houses and tree trunks. The car is a row of four circles that slides along them. Poles, signs, hedges, vines and boulders do not stop it.
-- **How far it can go.** An unseen limit runs at most 8 m from the tarmac. It comes closer at steep banks, and to 1.5 m at the mouth of a side road.
+- **How far it can go.** Anywhere, until a tree, a house, a wall or a cliff (steeper than 105%) stops it.
 - **The end.** The car brakes by itself and stops just short of it.
 
 `pilot.ts` drives the whole road by itself in the tests.
@@ -96,9 +119,11 @@ What to tune:
 | `CATCH` 0.8, `CALM` 1.5 | `drive.ts` | how much the car helps to hold a slide and to end it |
 | `tuned` 1.4 in `FOUR`, 1 for the V8 | `drive.ts`, `elcamino.ts` | power against the real engine |
 | `clutch`, `down`, `up` | the same | engine speeds where the clutch slips and where it changes gear |
-| `LOOSE` 0.4, `SOFT` 0.1 | `drive.ts` | grip lost and drag off the tarmac |
+| `REV` 1500, `DUMP` 800, `BITE` 1.8 | `drive.ts` | with the clutch: how quickly the engine picks up, how quickly it drops when let go, and how much harder it pulls then |
+| `LOOSE` 0.4, `SOFT` 0.08 | `drive.ts` | grip lost and drag off the tarmac |
+| `DIG` 10, `BITTEN` 0.1 | `drive.ts` | wheel speed in m/s where all of that grip is lost, and the share lost when the wheels hardly turn |
 | `BOUNCE` 0.2, `SCRAPE` 0.25 | `drive.ts` | how a wall throws the car back and slows it |
-| `BUMP` 0.02, `FIELD` 8 | `land.ts` | height of the bumps, and how far off the tarmac the car can go |
+| `BUMP` 0.02, `CLIFF` 1.05 | `land.ts` | height of the bumps, and how steep the ground must be to stop the car |
 | `CAMERAS`, `SWING` | `ride.ts` | the two cameras, and how late they swing round. The ` key switches between them |
 | `BACK` 0.5, `FASTER` 0.12 | `ride.ts` | how quickly the camera goes back after looking round, at a standstill and for each m/s |
 
@@ -123,6 +148,8 @@ The El Camino has a V8 of 5,733 cc, 101.6 x 88.4 mm, with pushrods. It fires [1-
 - **Idle.** 700 rpm. GM's instructions set the ignition at 650.
 - **Red.** From 5,500 rpm on the rev counter, a guess below the 5,800 limit.
 
+The A110 has a turbo four of 1,798 cc, 79.7 x 90.1 mm. It fires as evenly as the other fours, through a short exhaust, as the engine is right in front of it. The turbo smooths the beat and whistles under gas, higher with the revs. The pitch and loudness of the whistle, the length of the pipes and the idle at 800 rpm are guesses. The pops when you let go of the gas are left out.
+
 ## Looking at them
 
-`mise run dev`, then open `/car.html`, `/car.html?car=mazda` or `/car.html?car=camino` at the address it shows. Arrow keys drive, space is the handbrake, L the lights. Drag to turn, scroll to come closer. The ground there is flat and all tarmac. The page is not part of the build.
+`mise run dev`, then open `/car.html`, `/car.html?car=mazda`, `/car.html?car=camino` or `/car.html?car=alpine` at the address it shows. Arrow keys drive, space is the handbrake, L the lights. Drag to turn, scroll to come closer. The ground there is flat and all tarmac. The page is not part of the build.

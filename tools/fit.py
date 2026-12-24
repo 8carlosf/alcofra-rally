@@ -5,11 +5,7 @@ from scipy.ndimage import gaussian_filter1d as gf, median_filter, uniform_filter
 from strip import strip, frame, U, DU
 from line import resample
 
-C = np.load(".cache/line0.npy")
-S = strip(C)
-
-
-def track(S, lim):
+def track(S, lim, narrow, wide):
     lum = S.mean(2)
     ch = (S - lum[..., None]) / (lum[..., None] + 20)
     mid = np.abs(U) < 1.6
@@ -25,7 +21,7 @@ def track(S, lim):
     p = uniform_filter1d(p, 5, axis=0)
     cum = np.c_[np.zeros(len(p)), np.cumsum(p, 1)]
     cs = np.arange(-lim, lim + 0.01, 0.2)
-    ws = np.arange(5.0, 8.61, 0.2)
+    ws = np.arange(narrow, wide + 0.01, 0.2)
     at = lambda x: np.clip(np.round((x - U[0]) / DU).astype(int), 0, len(U))
     E = np.zeros((len(p), len(cs), len(ws)), np.float32)
     for j, w in enumerate(ws):
@@ -61,26 +57,23 @@ def track(S, lim):
     return cs[o[:, 0]], ws[o[:, 1]], q
 
 
-for it, lim in enumerate((5, 2)):
-    c, w, q = track(S, lim)
-    print(
-        "pass",
-        it,
-        "offset mean/std/max",
-        c.mean().round(2),
-        c.std().round(2),
-        np.abs(c).max().round(2),
-        "width pct",
-        np.percentile(w, [5, 25, 50, 75, 95]).round(1),
-        "visible tarmac",
-        (q > 0.5).mean().round(2),
-    )
-    wt = np.clip(q, 0.03, 1)
-    sm = lambda x, s: gf(x * wt, s, mode="nearest") / gf(wt, s, mode="nearest")
-    C = C + frame(C) * sm(c, 3 if it == 0 else 4)[:, None]
-    C, L = resample(C, 2.0)
+def fit(C, narrow=5.0, wide=8.6):
+    """The curve on the tarmac, its width, and how much of it the photo shows."""
     S = strip(C)
-    w = sm(w, 8)
-print("length", L)
-np.save(".cache/line_fit.npy", C)
-np.save(".cache/width_fit.npy", np.interp(np.linspace(0, 1, len(C)), np.linspace(0, 1, len(w)), w))
+    for it, lim in enumerate((5, 2)):
+        c, w, q = track(S, lim, narrow, wide)
+        wt = np.clip(q, 0.03, 1)
+        sm = lambda x, s: gf(x * wt, s, mode="nearest") / gf(wt, s, mode="nearest")
+        C = C + frame(C) * sm(c, 3 if it == 0 else 4)[:, None]
+        C, L = resample(C, 2.0)
+        S = strip(C)
+        w = sm(w, 8)
+    return *smooth(C, np.interp(np.linspace(0, 1, len(C)), np.linspace(0, 1, len(w)), w)), (q > 0.5).mean()
+
+
+def smooth(F, w):
+    """Takes the jitter of a pixel or so out of the fitted line."""
+    k = min(20, len(F) - 1)
+    P = np.vstack([2 * F[0] - F[k:0:-1], F, 2 * F[-1] - F[-2 : -2 - k : -1]])
+    C, _ = resample(gf(P, 2.2, axis=0)[k:-k], 2.0)
+    return C, np.interp(np.linspace(0, 1, len(C)), np.linspace(0, 1, len(F)), w)

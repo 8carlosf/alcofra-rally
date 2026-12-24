@@ -1,16 +1,6 @@
-"""A smooth curve through the OpenStreetMap points, one sample every 2 m. The next step moves it onto the tarmac."""
+"""Smooth curves through points."""
 
-import json, numpy as np
-from pyproj import Transformer
-
-T = Transformer.from_crs(4326, 3763, always_xy=True)
-P = np.array([T.transform(lo, la) for la, lo in json.load(open(".cache/route.json"))["pts"]])
-# drop near-duplicate nodes
-k = [0]
-for i in range(1, len(P)):
-    if np.hypot(*(P[i] - P[k[-1]])) > 1.5:
-        k.append(i)
-P = P[k]
+import numpy as np
 
 
 def spline(P, step=0.25, a=0.5):
@@ -32,11 +22,3 @@ def resample(C, step):
     n = int(round(s[-1] / step))
     q = np.linspace(0, s[-1], n + 1)
     return np.c_[np.interp(q, s, C[:, 0]), np.interp(q, s, C[:, 1])], s[-1]
-
-
-if __name__ == "__main__":
-    C, L = resample(spline(P), 2.0)
-    np.save(".cache/line0.npy", C)
-    np.save(".cache/nodes.npy", P)
-    seg = np.hypot(*np.diff(P, axis=0).T)
-    print("len", L, "nodes", len(P), "gap max/mean", seg.max(), seg.mean())

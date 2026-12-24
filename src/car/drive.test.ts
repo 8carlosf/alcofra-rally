@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest'
-import { Drive, type Controls } from './drive'
+import type { Land } from '../world/land'
+import { ALPINE_SPECS } from './alpine'
+import { CARS } from './cars'
+import { Drive, FOUR, type Controls } from './drive'
 import { ELCAMINO_SPECS } from './elcamino'
 import { MAZDA_SPECS } from './mazda'
 import { STARLET_SPECS } from './starlet'
@@ -20,7 +23,7 @@ const start = (specs: typeof STARLET_SPECS, kmh: number) => {
   return { car, run }
 }
 
-it.each([['Starlet', STARLET_SPECS, 7.7], ['Mazda', MAZDA_SPECS, 10.8], ['El Camino', ELCAMINO_SPECS, 6]] as const)('the %s goes, stops, turns and slides as it should', (_, specs, seconds) => {
+it.each([['Starlet', STARLET_SPECS, 7.7, 15], ['Mazda', MAZDA_SPECS, 10.8, 15], ['El Camino', ELCAMINO_SPECS, 6, 15], ['Alpine', ALPINE_SPECS, 4.9, 8]] as const)('the %s goes, stops, turns and slides as it should', (_, specs, seconds, slides) => {
   const go = start(specs, 0)
   go.run(seconds, { gas: 1 })
   expect(Math.abs(go.car.ahead * 3.6 - 100)).toBeLessThan(5)
@@ -35,7 +38,8 @@ it.each([['Starlet', STARLET_SPECS, 7.7], ['Mazda', MAZDA_SPECS, 10.8], ['El Cam
   expect(half.run(3, { steer: 0.3, gas: 0.3 })).toBeLessThan(8)
   expect(half.car.x).toBeGreaterThan(10)
   const fast = start(specs, 100).run(3, { steer: 1, gas: 1 })
-  expect(fast).toBeGreaterThan(15)
+  // The Alpine, with its engine in the middle and modern tyres, slides less.
+  expect(fast).toBeGreaterThan(slides)
   expect(fast).toBeLessThan(60)
   const slide = start(specs, 80)
   expect(slide.run(0.75, { steer: 1, handbrake: true })).toBeGreaterThan(20)
@@ -71,4 +75,81 @@ it('the V8 gives its real torque and never turns faster than it may', () => {
   let most = 0
   for (let t = 0; t < 40; t += DT) { car.update(DT, { gas: 1, brake: 0, steer: 0, handbrake: false }); most = Math.max(most, car.engine * 30 / Math.PI) }
   expect(most).toBeLessThan(5800)
+})
+
+it('the turbo pulls evenly from low down, as the real one does', () => {
+  const car = new Drive(ALPINE_SPECS)
+  // 320 Nm from 2,000 to 5,000 turns a minute, in fifth gear, less what is lost on the way to the wheels.
+  for (const rpm of [2100, 3500, 5000]) {
+    const speed = rpm * Math.PI / 30 / 3.92 * 0.323
+    Object.assign(car, { ahead: speed, rear: speed, gear: 4, changing: -1, kept: 1 })
+    const torque = car['drive'](1, false)[0] * 0.323 / 3.92 / 0.85
+    expect(torque, `${rpm}`).toBeGreaterThan(300)
+    expect(torque, `${rpm}`).toBeLessThan(330)
+  }
+})
+
+it.each([['Starlet', STARLET_SPECS], ['Mazda', MAZDA_SPECS], ['El Camino', ELCAMINO_SPECS], ['Alpine', ALPINE_SPECS]] as const)('the %s spins its wheels in place on the handbrake, and leaves with them spinning', (_, specs) => {
+  const { car, run } = start(specs, 0)
+  run(2, { gas: 1, handbrake: true })
+  expect([car.x, car.z, car.heading, car.gear]).toEqual([0, 0, 0, 0])
+  expect(car['rear']).toBeGreaterThan(8)
+  expect(car['skid'][1]).toBe(1)
+  run(0.2, { gas: 1 })
+  expect(car.ahead).toBeGreaterThan(0.5)
+  expect(car['skid'][1]).toBeGreaterThan(0.5)
+  run(4, { gas: 1 })
+  expect(car.ahead).toBeGreaterThan(12)
+})
+
+it('has too little power to spin its wheels in place in a high gear', () => {
+  const { car, run } = start(MAZDA_SPECS, 0)
+  for (let i = 0; i < 3; i++) car.shift(1)
+  run(2, { gas: 1, handbrake: true })
+  expect(car['skid'][1]).toBe(0)
+  expect(car['rear']).toBeLessThan(1)
+})
+
+it('a forced change overrides the car once, and it goes on changing gear by itself', () => {
+  const { car, run } = start(STARLET_SPECS, 30)
+  car.gear = 0
+  car.shift(1)
+  run(1, { gas: 0.1 })
+  expect(car.gear).toBe(1)
+  run(4, { gas: 0.1 })
+  expect(car.gear).toBe(0)
+  const down = start(STARLET_SPECS, 40)
+  down.car.shift(-1)
+  expect(down.car.gear).toBe(0)
+  down.run(4, { gas: 1 })
+  expect(down.car.gear).toBeGreaterThan(0)
+  // Too fast for first gear.
+  const fast = start(STARLET_SPECS, 60)
+  fast.car.shift(-1)
+  expect(fast.car.gear).toBe(1)
+})
+
+it('revs with the clutch pressed without moving, and pulls away harder when it is let go', () => {
+  const plain = start(MAZDA_SPECS, 0), { car, run } = start(MAZDA_SPECS, 0)
+  run(1, { gas: 0.5, clutch: true })
+  expect(car.engine).toBeCloseTo((FOUR.idle + FOUR.up) / 2)
+  run(1, { gas: 1, clutch: true })
+  expect([car.engine, car.z, car.gear]).toEqual([FOUR.up, 0, 0])
+  plain.run(0.3, { gas: 1 })
+  run(0.3, { gas: 1 })
+  expect(plain.car['skid'][1]).toBeLessThan(0.3)
+  expect(car['skid'][1]).toBeGreaterThan(0.5)
+  run(2, {})
+  expect(car['open']).toBe(false)
+})
+
+it('pulls away on loose ground without spinning its wheels at once, and climbs a bank', () => {
+  const dirt = (slope: number) => ({ under: (_x: number, z: number) => ({ y: z * slope, loose: 1 }), solids: () => [] }) as unknown as Land
+  for (const { specs } of CARS) for (const slope of [0, 0.25]) {
+    const car = new Drive(specs, dirt(slope))
+    car.put(0, 0, 0)
+    for (let t = 0; t < 0.5; t += 1 / 60) { const { speed, rear } = car.update(1 / 60, { gas: 1, brake: 0, steer: 0, handbrake: false }); expect(rear! - speed).toBeLessThan(2) }
+    for (let t = 0; t < 2.5; t += 1 / 60) car.update(1 / 60, { gas: 1, brake: 0, steer: 0, handbrake: false })
+    expect(car.z).toBeGreaterThan(2)
+  }
 })

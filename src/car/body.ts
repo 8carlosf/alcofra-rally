@@ -8,7 +8,7 @@ import { Car, type Lamp } from './car'
 
 // Metres. A car points along +z, its left is +x, and z = 0 is halfway between the axles.
 export type Points = [at: number, value: number][]
-export interface Size { length: number; width: number; height: number; wheelbase: number; front: number; rear: number; wheel: number; tyre: number }
+export interface Size { length: number; width: number; height: number; wheelbase: number; front: number; rear: number; wheel: number; tyre: number; /** How much its body leans and dives against that of a soft old car. */ lean?: number }
 export interface Shape {
   size: Size
   paint: [role: Role, tint: number]
@@ -171,8 +171,8 @@ export class Body extends Kit {
   lamp(kinds: Lamp[], face: Face, size: number[], r: number, at: number[], deep: number) {
     const red = !kinds.includes('head') && !kinds.includes('reverse')
     this.plate(face, red ? 'accent' : 'metal', size, r, at, deep, red ? 0.6 : 0.75)
-    // Far brighter than paint, so that it still glows on the shaded side of the car.
-    kinds.forEach((kind, i) => this.lit[kind].add(red ? 'glow' : 'line', this.slab(face, size, r, at, deep + 0.002 * (i + 1)), { tint: kind === 'tail' ? 0.9 : 4 }))
+    // Lit lamps ignore the light round them, so a tail lamp must be dim for the brake lamp to stand out.
+    kinds.forEach((kind, i) => this.lit[kind].add(red ? 'glow' : 'lamp', this.slab(face, size, r, at, deep + 0.002 * (i + 1)), { tint: kind === 'tail' ? 0.4 : 4 }))
   }
   /** An exhaust pipe, which comes out at the back. */
   exhaust(x: number, y: number, z: number, r = 0.022) {
@@ -202,11 +202,13 @@ export class Body extends Kit {
 }
 
 /** Letters drawn with straight strokes, in a box 0.6 wide and 1 high. Only the ones the plates need. */
-const STROKES: Record<string, number[][]> = {
+export const STROKES: Record<string, number[][]> = {
   K: [[0, 0, 0, 1], [0, 0.4, 0.6, 1], [0.2, 0.6, 0.6, 0]], P: [[0, 0, 0, 1, 0.6, 1, 0.6, 0.45, 0, 0.45]],
   M: [[0, 0, 0, 1, 0.3, 0.45, 0.6, 1, 0.6, 0]], Z: [[0, 1, 0.6, 1, 0, 0, 0.6, 0]], D: [[0, 0, 0, 1, 0.4, 1, 0.6, 0.8, 0.6, 0.2, 0.4, 0, 0, 0]],
-  0: [[0, 0, 0, 1, 0.6, 1, 0.6, 0, 0, 0]], 1: [[0.1, 0.8, 0.35, 1, 0.35, 0]], 4: [[0.45, 0, 0.45, 1, 0, 0.3, 0.6, 0.3]],
-  6: [[0.6, 1, 0, 1, 0, 0, 0.6, 0, 0.6, 0.5, 0, 0.5]], 8: [[0, 0, 0, 1, 0.6, 1, 0.6, 0, 0, 0], [0, 0.5, 0.6, 0.5]], '-': [[0.12, 0.5, 0.48, 0.5]],
+  L: [[0, 1, 0, 0, 0.6, 0]], I: [[0.3, 0, 0.3, 1]], N: [[0, 0, 0, 1, 0.6, 0, 0.6, 1]], E: [[0.6, 1, 0, 1, 0, 0, 0.6, 0], [0, 0.5, 0.5, 0.5]],
+  0: [[0, 0, 0, 1, 0.6, 1, 0.6, 0, 0, 0]], A: [[0, 0, 0.3, 1, 0.6, 0], [0.12, 0.35, 0.48, 0.35]],
+  1: [[0.1, 0.8, 0.35, 1, 0.35, 0]], 4: [[0.45, 0, 0.45, 1, 0, 0.3, 0.6, 0.3]],
+  5: [[0.6, 1, 0, 1, 0, 0.55, 0.6, 0.55, 0.6, 0, 0, 0]], 6: [[0.6, 1, 0, 1, 0, 0, 0.6, 0, 0.6, 0.5, 0, 0.5]], 8: [[0, 0, 0, 1, 0.6, 1, 0.6, 0, 0, 0], [0, 0.5, 0.6, 0.5]], '-': [[0.12, 0.5, 0.48, 0.5]],
 }
 /** A number plate with its outer face at z. The numbers are made up. */
 export function numberPlate(kit: Kit, text: string, [back, front]: [Role, Role], y: number, z: number, w = 0.52) {
@@ -223,9 +225,9 @@ export function numberPlate(kit: Kit, text: string, [back, front]: [Role, Role],
   return (role: Role, x: number) => put(role, 0.035, 0.11, x, 0, 0, 0)
 }
 
-export interface Wheel { role: Role; tint: number; spokes: number; /** Half width of a spoke at the hub and at the rim. */ wide: [number, number]; /** Width of the polished lip, and how deep the spokes sit. */ lip: number; deep: number }
+export interface Wheel { role: Role; tint: number; spokes: number; /** Spokes in pairs: how far each is turned towards its other. */ pair?: number; /** Half width of a spoke at the hub and at the rim. */ wide: [number, number]; /** Width of the polished lip, and how deep the spokes sit. */ lip: number; deep: number }
 /** A wheel round its own middle, with its outer face towards `s`. */
-function buildWheel(s: number, { wheel: R, tyre }: Size, rim: number, { role, tint, spokes, wide, lip, deep }: Wheel) {
+function buildWheel(s: number, { wheel: R, tyre }: Size, rim: number, { role, tint, spokes, pair = 0, wide, lip, deep }: Wheel) {
   const kit = new Kit(), W = tyre / 2
   const ring = (as: Role, points: number[][], shade = 1, id?: number) => kit.add(as, toCreasedNormals(new THREE.LatheGeometry(points.map(([r, x]) => new THREE.Vector2(r, x)), 28), 0.6).rotateZ(-s * Math.PI / 2), { tint: shade, id })
   ring('dark', [[rim, -W], [R - 0.03, -W], [R, -W + 0.02], [R, W - 0.02], [R - 0.03, W], [rim, W - 0.005]], 0.8)
@@ -236,14 +238,14 @@ function buildWheel(s: number, { wheel: R, tyre }: Size, rim: number, { role, ti
   ring(role, [[0.05, face - 0.02], [0.045, face + 0.006], [0.001, face + 0.006]], tint, 0.5)
   ring('dark', [[0.024, face + 0.006], [0.022, face + 0.014], [0.001, face + 0.014]], 2)
   for (let i = 0; i < spokes; i++) kit.add(role, sheet([-1, -0.75, 0.75, 1], [0.03, inner + 0.002], (u, r) => {
-    const a = i * 2 * Math.PI / spokes, k = u * (r < 0.05 ? wide[0] : wide[1]), x = face - (Math.abs(u) > 0.9 ? 0.03 : 0)
+    const a = i * 2 * Math.PI / spokes + (i % 2 ? -pair : pair), k = u * (r < 0.05 ? wide[0] : wide[1]), x = face - (Math.abs(u) > 0.9 ? 0.03 : 0)
     return vec(s * x, r * Math.sin(a) + k * Math.cos(a), r * Math.cos(a) - k * Math.sin(a))
   }), { tint, id: 0.5 })
   return kit
 }
 
 /** Puts the body on its wheels. */
-export function assemble(body: Body, rim: number, style: Wheel, material: (role: Role) => THREE.Material) {
+export function assemble(body: Kit & Pick<Body, 'lit' | 'pipes'> & { shape: { size: Size } }, rim: number, style: Wheel, material: (role: Role) => THREE.Material) {
   const { size } = body.shape
   const wheels = [1, -1].flatMap(end => [1, -1].map(s => {
     const wheel = buildWheel(s, size, rim, style).build(material)

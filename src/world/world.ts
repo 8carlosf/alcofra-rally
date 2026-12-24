@@ -1,29 +1,39 @@
-import { Road } from '../road'
+import * as THREE from 'three'
 import type { View } from '../render/view'
-import { buildGround, type Tiles } from './ground'
+import { Ground } from './ground'
+import { Horizon } from './horizon'
 import { Land } from './land'
-import { buildPlants } from './plants'
-import { PAINT } from './roadside'
-import { buildSideRoads, buildTarmac, type SideRoads } from './tarmac'
-import { buildThings, type Things } from './things'
+import { type Index, readMap, readRoads } from './map'
+import { Plants } from './plants'
+import { buildSideRoads, buildTarmac } from './tarmac'
+import { buildThings } from './things'
 
-const load = async (name: string) => {
+const get = async (name: string) => {
   const response = await fetch(`./data/${name}`)
   if (!response.ok) throw new Error(`${name}: ${response.status}`)
-  return response
+  return response.arrayBuffer()
 }
 
-/** Loads the baked data and fills the scene. Returns the road, the data, the land to drive on, and what to call when the camera has moved. */
-export async function buildWorld(view: View) {
-  const [world, ...files] = await Promise.all([
-    load('world.json').then(r => r.json() as Promise<Tiles & Things & SideRoads>), ...['road.bin', 'ground.bin', 'kinds.bin', 'plants.bin'].map(name => load(name).then(r => r.arrayBuffer())),
-  ]) as [Tiles & Things & SideRoads, ...ArrayBuffer[]]
-  const [samples, heights, kinds, plants] = files, road = new Road(new Float32Array(samples), world.length), material = view.material.bind(view), trees = new Float32Array(plants)
-  view.scene.add(
-    buildGround(world, new Uint16Array(heights), new Uint8Array(kinds), material('ground')),
-    buildTarmac(road, PAINT, world.mouths, material('road'), material('dry')),
-    buildSideRoads(world, material('road'), material('earth')),
-    buildThings(road, world, material),
-  )
-  return { road, world, land: new Land(road, world, new Uint16Array(heights), trees), update: buildPlants(trees, view.scene, material) }
+/** The list of roads and tracks. */
+export async function loadIndex() {
+  const [list, lines] = await Promise.all(['world.json', 'roads.bin'].map(get)), index = JSON.parse(new TextDecoder().decode(list)) as Index
+  return { index, roads: readRoads(index, lines) }
 }
+
+/** Loads some squares of the map and builds what is seen there. */
+export async function buildScene(view: View, { index, roads }: Awaited<ReturnType<typeof loadIndex>>, squares: number[]) {
+  const map = await readMap(index, roads, squares, get), material = view.material.bind(view), horizon = new Horizon()
+  return {
+    map,
+    scene: new THREE.Group().add(buildTarmac(map, material('road'), material('dry')), buildSideRoads(map.squares, map.where, material('road'), material('earth'), material('water')), buildThings(map, material)),
+    ground: new Ground(map.tiles, map.heights, map.kinds, horizon, material('ground'), view.shadowOf.GROUND),
+    plants: new Plants(map.plants, horizon, role => view.material(role, true), view.shadowOf.PLANT),
+  }
+}
+
+/** Loads what one track needs and builds it, or everything for driving freely. */
+export async function buildWorld(view: View, loaded: Awaited<ReturnType<typeof loadIndex>>, choice?: Index['tracks'][number]) {
+  const built = await buildScene(view, loaded, choice?.squares ?? loaded.index.squares.map((_, i) => i)), { map } = built, route = choice && loaded.roads[choice.road]
+  return { ...built, choice, route, land: new Land(map, route) }
+}
+export type World = Awaited<ReturnType<typeof buildWorld>>

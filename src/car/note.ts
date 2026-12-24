@@ -6,6 +6,8 @@ export interface Voice {
   manifold: number; exhaust: number
   /** How much the cylinders differ, the ticking of the valve gear, and the rush of air into the carburettor. */
   uneven: number; ticking: number; intake: number
+  /** How loud a turbo whistles under gas. */
+  turbo?: number
   /** The exhaust pipe each cylinder blows into, in firing order, over two turns. */
   pipes: number[]
 }
@@ -19,12 +21,15 @@ const GAS = 520
 /** With two pipes: how much a pulse gains for each beat its pipe has had to empty, and how much longer and quieter the second one is. */
 const CROWD = 0.2, LONGER = 0.07, FURTHER = 0.25
 
+/** How often the whistle of a turbo swings for each turn of the engine, times two. */
+const WHISTLE = 57
+
 /**
  * A loop of the sound of an engine at one speed, with the gas open (1) or shut (0). The cylinders fire evenly over two
  * turns, and each time a pulse of gas runs down its exhaust and echoes in it. Returns the exact speed too, as the loop
  * is a whole number of samples.
  */
-export function note({ manifold, exhaust, uneven, ticking, intake, pipes }: Voice, rpm: number, gas: number) {
+export function note({ manifold, exhaust, uneven, ticking, intake, turbo = 0, pipes }: Voice, rpm: number, gas: number) {
   const cycles = Math.max(4, Math.round(1.5 * rpm / 120)), length = Math.round(cycles * 120 / rpm * RATE), rnd = new Random(7 + Math.round(rpm)), fires = pipes.length, beat = length / cycles / fires
   const banks = Array.from({ length: Math.max(...pipes) + 1 }, () => new Float32Array(length)), rest = new Float32Array(length)
   const cylinder = pipes.map(() => 1 + uneven * rnd.between(-1, 1)), late = pipes.map(() => uneven * rnd.between(-0.12, 0.12))
@@ -69,7 +74,7 @@ export function note({ manifold, exhaust, uneven, ticking, intake, pipes }: Voic
     const i = n % length
     air += 0.16 * (noise[i] - air); airLow += 0.03 * (air - airLow)
     const breath = 0.5 - 0.5 * Math.cos(2 * Math.PI * (i / beat - 0.1))
-    if (n >= length) out[i] += (air - airLow) * intake * breath * (gas ? 3 : 0.5) + rest[i] * (gas ? 0.5 : 0.35)
+    if (n >= length) out[i] += (air - airLow) * intake * breath * (gas ? 3 : 0.5) + rest[i] * (gas ? 0.5 : 0.35) + turbo * gas * Math.sin(2 * Math.PI * WHISTLE * cycles * i / length)
   }
   const loud = (gas ? 0.2 : 0.11) / Math.sqrt(out.reduce((a, b) => a + b * b, 0) / length)
   return { loop: out.map(v => Math.tanh(v * loud)), rpm: cycles * 120 * RATE / length }

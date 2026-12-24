@@ -1,10 +1,11 @@
 import * as THREE from 'three'
 import { expect, it } from 'vitest'
+import { ALPINE, buildAlpine } from './alpine'
 import { buildElCamino, ELCAMINO } from './elcamino'
 import { buildMazda, MAZDA } from './mazda'
 import { buildStarlet, STARLET } from './starlet'
 
-it.each([['Starlet', buildStarlet, STARLET], ['Mazda', buildMazda, MAZDA], ['El Camino', buildElCamino, ELCAMINO]] as const)('the %s is as big as the real one and stands on its wheels', (_, build, size) => {
+it.each([['Starlet', buildStarlet, STARLET], ['Mazda', buildMazda, MAZDA], ['El Camino', buildElCamino, ELCAMINO], ['Alpine', buildAlpine, ALPINE]] as const)('the %s is as big as the real one and stands on its wheels', (_, build, size) => {
   const { group, wheels } = build(() => new THREE.MeshBasicMaterial()), all = new THREE.Box3(), body = new THREE.Box3(), p = new THREE.Vector3()
   group.updateMatrixWorld(true)
   group.traverse(o => {

@@ -1,6 +1,6 @@
 # Alcofra Rally
 
-The mountain road from Alcofra to Varzielas in Portugal, drawn from open map data: 9.5 km, from 455 to 813 m up. Pick one of three cars, two small ones from the seventies or a big V8, and drive it, or watch the road go by. It is a demo: one road, no timer, no opponents and no damage.
+The mountain roads round Alcofra in Portugal, drawn from open map data. There are four tracks of 8.5 to 10.7 km, and open roads: all 61 km of them, without a start or a finish. Pick one of four cars, two small ones from the seventies, a big V8 or a modern sports car, and drive it. It is a demo: no timer, no opponents and no damage.
 
 ![Rock cutting at 8.2 km](docs/road.jpg)
 
@@ -11,21 +11,27 @@ mise run build   # build the static site in dist/
 mise run bake    # rebuild public/data from the open data (needs uv, downloads about 300 MB once)
 ```
 
-Press `?` at any time for the controls. In the menu the left and right arrows pick the car and Enter starts.
+Press `?` at any time for the controls. In the menu the left and right arrows pick the car, up and down pick the track, and Enter starts.
 
-| Key | Driving |
-|---|---|
-| Arrows | gas, brake (and reverse), steer |
-| Space | handbrake |
-| L | lights |
-| Right click and drag | look round; the camera goes back by itself, sooner the faster you drive |
-| R | back on the road, or from the start again once you reach the end |
-| M | sound on or off |
-| Esc | menu, where the drive waits for you |
+| Key | Gamepad | Driving |
+|---|---|---|
+| Arrows | right and left trigger, left stick | gas, brake (and reverse), steer |
+| Space | A | handbrake; standing still, add gas to spin the wheels in place, then let go for a burnout |
+| E, Q | RB, LB | force a gear up or down; the car still changes gear by itself |
+| C | X | clutch: the engine revs freely, and pulls harder for a moment when you let go |
+| L | D-pad up | lights; at dusk and night they start switched on |
+| Right click and drag | right stick | look round; the camera goes back by itself, sooner the faster you drive |
+| R | Y | back on the road, or from the start again once you reach the end |
+| M | | sound on or off |
+| Esc | Start | menu, where the drive waits for you |
 
-The ` key opens a hidden menu for trying things out. For now it switches between two cameras.
+The menu also sets the time of day: day, dusk or night, with T or the Y button to go to the next.
 
-**Watch the road** in the menu travels it without a car. Drag to look around. Space plays and pauses, the left and right arrow keys move along the road, and the long slider jumps anywhere.
+In the menu the D-pad picks the car and the track, and A starts. The pad must be one the browser knows as a standard gamepad, as Xbox and PlayStation ones are. Browsers do not count its buttons as a click, so a drive started with it may stay silent until you press a key or click once.
+
+The ` key opens a hidden menu for trying things out. It switches between two cameras, and its slider jumps to any place along the road, with the car while driving.
+
+**Watch the road** in the hidden menu travels the track that is picked without a car. Drag to look around. Space plays and pauses, the left and right arrow keys move along the road, and the long slider jumps anywhere.
 
 ## How close it is
 
@@ -33,11 +39,20 @@ The ` key opens a hidden menu for trying things out. For now it switches between
 |---|---|
 | Length | 9,542 m, the same as OpenStreetMap to the metre |
 | Sideways | 0.1 m on average from the tarmac in the aerial photo, 0.9 m at most. Trees hide the tarmac along about a fifth of the road, and there it is a guess between the parts that show. |
-| Height | about 4 m off on average, and 11 m at worst for 95% of places |
+| Sideways, all roads | 1.0 m on average from OpenStreetMap, 2.8 m at most for 95% of places. The photo decides where the two differ. |
+| Height, all roads | 2.5 m off on average, and 6.3 m at most for 95% of places, against the 25 m contours |
 
-Height is the weak spot. The open 30 m heights include tree tops, so they are pulled towards the official 25 m contours. The 4 m comes from testing that on contours left out of it. Hills and long slopes are right, but short dips, crests and the tilt of the tarmac in bends are missing. Portugal's laser survey (50 cm) covers the whole road and would fix this, but downloading it needs a free account at the [DGT data centre](https://cdd.dgterritorio.gov.pt).
+Height is the weak spot. The open 30 m heights include tree tops, so they are pulled towards the official 25 m contours. The heights use those same contours, so the 2.5 m is on the kind side: a test on the first road with some contours left out gave about 4 m. Hills and long slopes are right, but short dips, crests and the tilt of the tarmac in bends are missing. Portugal's laser survey (50 cm) covers the whole area and would fix this, but downloading it needs a free account at the [DGT data centre](https://cdd.dgterritorio.gov.pt).
 
-Walls, barriers, signs, cuttings and road markings are placed by eye from [notes](docs/road-notes.md) taken every 200 m. Trees stand where the land cover map and the aerial photo show woods, not one by one. Building outlines come from the photo. The ones by the road in the villages have the walls and number of floors seen from the road. The height and windows of the rest are made up. Side roads follow OpenStreetMap for up to 800 m and are only there to look at: the car is stopped at their mouths.
+Walls, barriers, signs, cuttings and road markings are placed by eye from notes taken at most 200 m apart: [these](docs/road-notes.md) for the first road, `tools/survey.txt` for the others. A wall, hedge or row of vines ends 25 m from its note unless the next note has one too, so some long walls are cut short. Trees stand where the land cover map and the aerial photo show woods, not one by one. Houses are found by the colour of their roofs in the photo, with the rest from OpenStreetMap, so some sheds and grey roofs are missing. The ones by the road in the villages have the walls and number of floors seen from the road. The height, windows, balconies and stairs of the rest are made up. Paved yards and fields near the roads are coloured from the photo.
+
+The towers of Alcofra and Cambra, the churches, the chapels, the manor chapel in Cambra and the two cemeteries have models of their own in `src/world/marks.ts`, and `tools/marks.py` says where they stand. Their heights are judged by eye, and so are the fronts of the São Martinho, Bom Sucesso and Carvalhal churches and the side the door of the Cambra tower is on. Rivers and streams follow OpenStreetMap. They get their real width only where it has an outline of the water, as at the river beaches.
+
+Lanes and tracks without notes follow OpenStreetMap for up to 800 m. You can drive into them, but they have no walls or signs. The A25 motorway under the CM1309 is missing.
+
+## Where the roads are
+
+`tools/area.json` lists every road with its OpenStreetMap points, and the four tracks as ways through them, with the map links they came from. `tools/survey.txt` says what each road looks like, from Street View at most 200 m apart. To add a track, add its parts there and run the bake. [How to add roads](docs/adding-roads.md) tells the whole way of working and what to look for. The game loads the map in squares of 1 km, only those near the track.
 
 ## Data
 
@@ -50,9 +65,11 @@ Street View was only looked at. Nothing in the project is copied or measured fro
 ## Code
 
 - `tools/` turns the open data into `public/data`. `all.py` lists the steps in order.
-- `src/road.ts` is the line of the road: position, direction and width at any distance.
-- `src/world/` builds the scene. `roadside.ts` holds everything placed by eye.
+- `src/road.ts` is the line of a road: position, direction and width at any distance.
+- `src/world/` builds the scene. `map.ts` reads the squares of the map, and `roadside.ts` holds what is placed by eye along the first road.
 - `src/world/land.ts` is the road as the car feels it: height, grip, and what stands in the way.
 - `src/car/` is the cars, how they drive and how they sound, see [notes](docs/car-notes.md).
 - `src/App.svelte` joins it all, with `Menu.svelte`, `Track.svelte` (the map) and `Dash.svelte`.
-- `src/render/` draws it: flat colours, ink outlines and shadows.
+- `src/backdrop.ts` draws the still picture behind the menu, from a small piece of the picked track.
+- `src/pad.ts` reads a gamepad.
+- `src/render/` draws it: flat colours, ink outlines and shadows. It is meant to run at 60 to 120 frames a second on a recent laptop at full resolution, which only drops below 60. Ground and plants are picked anew for every pass, `horizon.ts` leaves out what hills hide, and trees lose detail a little at a time, at the distances of `CHANGES` in `shaders.ts`.

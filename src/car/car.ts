@@ -23,7 +23,7 @@ export interface Moves {
 export type Lamp = 'head' | 'tail' | 'brake' | 'reverse'
 
 /** How far the body leans for each m/s², the most it answers to, and how quickly and loosely it springs back. */
-const PITCH = 0.0065, ROLL = 0.0095, MOST = 10, SPRING = 9, DAMPING = 0.4
+const PITCH = 0.0065, ROLL = 0.006, MOST = 10, SPRING = 9, DAMPING = 0.4
 /** Height the body leans about. */
 const PIVOT = 0.3
 const PUFFS = 48
@@ -36,10 +36,14 @@ export class Car {
   private swing = { x: 0, z: 0 }
   private puffs: { mesh: THREE.Mesh; going: THREE.Vector3; age: number; life: number; size: number }[]
   private due = 0
+  /** Where the light of the left headlight comes from, on the body. */
+  readonly lamp: THREE.Vector3
 
   /** The wheels are front left, front right, rear left, rear right. The pipes are where the exhaust ends, on the body. */
   constructor(readonly body: THREE.Group, readonly wheels: THREE.Group[], readonly lamps: Record<Lamp, THREE.Object3D>, private pipes: THREE.Vector3[], puff: THREE.Mesh, private marks: Marks, private size: Size) {
     this.group.add(body, ...wheels)
+    const { min, max } = new THREE.Box3().setFromObject(lamps.head)
+    this.lamp = vec(max.x - 0.08, (min.y + max.y) / 2, max.z)
     for (const lamp of Object.values(lamps)) { lamp.visible = false; body.add(lamp) }
     this.puffs = Array.from({ length: PUFFS }, () => ({ mesh: puff.clone(), going: vec(0, 0, 0), age: 1, life: 1, size: 0 }))
     // Layer 1 casts no shadow.
@@ -51,9 +55,9 @@ export class Car {
   update(dt: number, { speed, rear = speed, steer, ahead, left, gas, skid = [0, 0], brake, lights, twist = 0 }: Moves) {
     dt = Math.min(dt, 0.05)
     // The body squats, dives and leans out of the bend on its springs. The wheels stay on the ground.
-    const { lean, swing, body } = this, most = (a: number) => THREE.MathUtils.clamp(a, -MOST, MOST)
+    const { lean, swing, body, size: { lean: share = 1 } } = this, most = (a: number) => THREE.MathUtils.clamp(a, -MOST, MOST)
     for (const [axis, to] of [['x', -PITCH * most(ahead)], ['z', ROLL * most(left)]] as const) {
-      swing[axis] += (SPRING ** 2 * (to - lean[axis]) - 2 * DAMPING * SPRING * swing[axis]) * dt
+      swing[axis] += (SPRING ** 2 * (share * to - lean[axis]) - 2 * DAMPING * SPRING * swing[axis]) * dt
       lean[axis] += swing[axis] * dt
     }
     body.rotation.set(lean.x, 0, lean.z)

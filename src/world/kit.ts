@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { Role } from '../render/looks'
+import { COLOURS, LEAVES, type Role } from '../render/looks'
 
 export class Random {
   private seed: number
@@ -28,7 +28,7 @@ export class Kit {
   /** Adds a shape already in place. `tint` scales its colour, and shapes with different ids get a line between them. */
   add(role: Role, source: THREE.BufferGeometry, { tint = 1, id = (nextId = (nextId + 0.137) % 1) }: Look = {}) {
     const g = source.index ? source.toNonIndexed() : source
-    for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'to') g.deleteAttribute(name)
+    for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'to' && name !== 'bend') g.deleteAttribute(name)
     const info = new Float32Array(g.attributes.position.count * 2)
     for (let i = 0; i < info.length; i += 2) info.set([tint, id], i)
     g.setAttribute('info', new THREE.BufferAttribute(info, 2))
@@ -54,6 +54,15 @@ export class Kit {
     for (const [role, geometry] of this.merge()) group.add(new THREE.Mesh(geometry, material(role)))
     return group
   }
+}
+
+/** One geometry out of several roles, for material('mixed'). */
+export function mix(parts: (readonly [Role, THREE.BufferGeometry])[]) {
+  return mergeGeometries(parts.map(([role, g]) => {
+    const count = g.attributes.position.count, { r, g: green, b } = new THREE.Color(COLOURS[role]), leaf = LEAVES.includes(role) ? 1 : 0, stone = role === 'granite' ? 1 : 0
+    g.setAttribute('paint', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [r, green, b]).flat(), 3))
+    return g.setAttribute('sort', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [leaf, stone]).flat(), 2))
+  }))
 }
 
 export const vec = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)

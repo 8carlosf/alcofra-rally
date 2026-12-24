@@ -1,5 +1,7 @@
 # Road notes
 
+These are the notes of the first road, Alcofra to Varzielas. The other roads have theirs in [survey.txt](../tools/survey.txt), 318 places on 87 roads, each looked at in several directions, and [area.json](../tools/area.json) says where each road is.
+
 What the road looks like, by distance from the start, written while looking at Street View (images from July and August 2025). Used as a reference to look at only: no imagery and no geometry comes from it.
 
 | m | Road | Left | Right |

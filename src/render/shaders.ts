@@ -10,56 +10,107 @@ float noise(vec2 p) {
 float fbm(vec2 p) { return noise(p) * .5 + noise(p * 2.1 + 7.) * .3 + noise(p * 4.3 + 3.) * .2; }
 `
 
-// Plants lose detail a little at a time as they get further away. See world/plants.ts, which swaps levels of detail once this is done.
+/** Between which distances from the camera plants lose detail, a little at a time. world/plants.ts swaps levels of detail once a change is done. */
+export const CHANGES = { leaf: [25, 70], mid: [75, 180], far: [200, 420], vast: [450, 800], small: [75, 180] }
+const range = ([a, b]: number[]) => `smoothstep(${a}., ${b}., far)`
+
+// Each plant is a number, and its place is in a texture.
 const PLANT = /* glsl */ `
-#ifdef USE_INSTANCING
+#ifdef PLANT
+in float which;
 in vec4 to;
+in vec3 bend;
+uniform highp sampler2D tPlants;
 uniform vec3 uEye;
-vec3 changed(mat4 m) {
-  float far = distance(m[3].xz, uEye.xz);
-  return mix(position, to.xyz, to.w < 1.5 ? 0. : to.w < 2.5 ? smoothstep(22., 60., far) : to.w < 3.5 ? smoothstep(95., 165., far) : smoothstep(80., 165., far));
+/** Puts a point of a plant in the world. Returns a shade of its own for each plant. */
+float grow(inout vec3 p, inout vec3 n) {
+  int i = int(which + .5);
+  ivec2 dot_ = ivec2(i % 512 * 2, i / 512);
+  vec4 a = texelFetch(tPlants, dot_, 0), b = texelFetch(tPlants, dot_ + ivec2(1, 0), 0);
+  float far = distance(a.xz, uEye.xz), k = 0.;
+  if (to.w > 6.5) k = smoothstep(0., 25., far - ${CHANGES.leaf[0]}. - fract(to.w) * ${CHANGES.leaf[1] - CHANGES.leaf[0] - 25}.);
+  else if (to.w > 5.5) k = ${range(CHANGES.small)};
+  else if (to.w > 4.5) k = ${range(CHANGES.vast)};
+  else if (to.w > 3.5) k = ${range(CHANGES.far)};
+  else if (to.w > 2.5) k = ${range(CHANGES.mid)};
+  else if (to.w > 1.5) k = ${range(CHANGES.leaf)};
+  mat3 m = mat3(b.x * a.w, 0., -b.y * a.w, 0., b.z, 0., b.y * a.w, 0., b.x * a.w);
+  p = m * mix(p, to.xyz, k) + a.xyz;
+  n = m * mix(n, bend, k);
+  return fract(a.x * .37 + a.z * .73);
 }
 #endif
 `
 
-// KIND says what is being drawn: ground, tarmac, or things (everything else). Plants are things drawn many times.
+// A tile of ground is a grid, and its heights and kinds are in a texture. See world/ground.ts.
+const GROUND = /* glsl */ `
+#ifdef GROUND
+in vec4 tile;
+in vec2 rise;
+uniform highp usampler2D tGround;
+/** Puts a point of the ground in the world. Returns its kind. */
+int settle(inout vec3 p, out vec3 n) {
+  int t = int(tile.w + .5);
+  ivec2 at = ivec2(t % 44, t / 44) * 35 + ivec2(p.xy + .5) + 1;
+  uvec4 here = texelFetch(tGround, at, 0);
+  n.xz = vec2(here.ba) / 32767.5 - 1.;
+  n.y = sqrt(max(1. - dot(n.xz, n.xz), 0.));
+  p = vec3(tile.x + p.x * tile.z, rise.x + float(here.r) / 65535. * rise.y - p.z * tile.z, tile.y + p.y * tile.z);
+  return int(here.g);
+}
+#endif
+`
+
+// KIND says what is being drawn: ground, tarmac, or things (everything else).
 export const surfaceVertex = /* glsl */ `
-${PLANT}
+${PLANT}${GROUND}
 out vec3 vWorld, vNormal, vTone;
 out vec4 vLook;
 out vec2 vRoad;
 out float vDepth, vId;
+out vec2 vSort; // leaf, stone
+uniform float uLeaf, uStone;
 #if KIND == 0
-in float kind;
-uniform vec3 uTones[9];
+uniform vec3 uTones[10];
 #elif KIND == 1
 in vec4 look;
 #else
 in vec2 info;
+#ifdef MIXED
+in vec3 paint;
+in vec2 sort;
+#define uColour paint
+#else
 uniform vec3 uColour;
 #endif
+#endif
 void main() {
-  mat4 m = modelMatrix;
-  vec3 at = position;
+  vec3 at = position, n = normal;
+  vSort = vec2(uLeaf, uStone);
+#ifdef MIXED
+  vSort = sort;
+#endif
   vLook = vec4(0.); vRoad = uv; vId = 0.; vTone = vec3(1.);
-#ifdef USE_INSTANCING
-  m = m * instanceMatrix;
-  at = changed(m);
+#ifdef PLANT
+  float own = grow(at, n);
+#elif defined(GROUND)
+  int kind = settle(at, n);
+#else
+  at = (modelMatrix * vec4(at, 1.)).xyz; n = mat3(modelMatrix) * n;
 #endif
 #if KIND == 0
-  vTone = uTones[int(kind + .5)];
+  vTone = uTones[kind];
 #elif KIND == 1
   vLook = look; vId = .5;
 #else
-  // Neighbouring plants differ a little in shade.
-  float own = fract(m[3].x * .37 + m[3].z * .73);
   vTone = uColour * info.x; vId = info.y;
-  #ifdef USE_INSTANCING
+  #ifdef PLANT
+  // Neighbouring plants differ a little in shade.
   vTone *= .86 + .28 * own; vId = info.y > 0. ? .1 + .8 * fract(info.y + own) : 0.;
   #endif
 #endif
-  vec4 world = m * vec4(at, 1.), view = viewMatrix * world;
-  vWorld = world.xyz; vNormal = mat3(m) * normal; vDepth = -view.z;
+  vec4 view = viewMatrix * vec4(at, 1.);
+  vWorld = at; vNormal = n; vDepth = -view.z;
   gl_Position = projectionMatrix * view;
 }`
 
@@ -71,17 +122,11 @@ in vec3 vWorld, vNormal, vTone;
 in vec4 vLook;
 in vec2 vRoad;
 in float vDepth, vId;
-uniform float uLeaf, uStone;
-uniform vec3 uTarmac, uFresh, uLine, uDry, uEarth, uRock;
+in vec2 vSort;
+uniform vec3 uTarmac, uFresh, uSett, uLine, uDry, uEarth, uRock;
 uniform float uCross[CROSSINGS];
-uniform sampler2D tNear, tFar;
-uniform mat4 uNear, uFar;
+uniform float uLit;
 ${NOISE}
-float lit(sampler2D map, vec3 c, float radius) {
-  float sum = 0.;
-  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) sum += step(c.z, texture(map, c.xy + vec2(x, y) * radius).r);
-  return sum / 9.;
-}
 /** Uneven cells: how far a point is from the edge of its cell, and a number for the cell. */
 vec2 cells(vec2 p) {
   vec2 i = floor(p), f = fract(p), at = vec2(0.);
@@ -96,13 +141,7 @@ vec2 cells(vec2 p) {
 /** A painted line of the given half width, still visible when it is thinner than a pixel. */
 float stroke(float d, float half_) { float w = max(fwidth(d), .004); return clamp((half_ - abs(d)) / w + .5, 0., 1.) * min(1., 2. * half_ / w); }
 void main() {
-  vec3 n = normalize(gl_FrontFacing || uLeaf > 0. ? vNormal : -vNormal), colour = vTone;
-  vec3 a = (uNear * vec4(vWorld + n * (.05 + uLeaf * .4), 1.)).xyz * .5 + .5, b = (uFar * vec4(vWorld + n * (.35 + uLeaf * .6), 1.)).xyz * .5 + .5;
-  vec2 ia = abs(a.xy - .5), ib = abs(b.xy - .5);
-  // Sharp shadows melt into the coarse ones, and those into none.
-  float far = smoothstep(.4, .49, max(ia.x, ia.y)), none = smoothstep(.4, .49, max(ib.x, ib.y)), shadow = 0.;
-  if (far < 1.) shadow += (1. - far) * lit(tNear, a, .0004);
-  if (far > 0.) shadow += far * (none < 1. ? mix(lit(tFar, b, .0003), 1., none) : 1.);
+  vec3 n = normalize(gl_FrontFacing || vSort.x > .5 ? vNormal : -vNormal), colour = vTone;
   float fine = 1. - smoothstep(18., 60., vDepth);
 #if KIND == 0
   // Dry patches in the grass, bare earth on steep banks, rock on the steepest.
@@ -118,8 +157,8 @@ void main() {
     colour = mix(colour, uRock * mix(1., (.86 + .26 * joint.y) * (1. - .35 * smoothstep(.09, .03, joint.x)), fine), rock);
   }
 #elif KIND == 1
-  float s = vRoad.x, u = vRoad.y, half_ = vLook.w, old = 1. - vLook.z, own = step(half_, 50.); // own is 0 in the open middle of a junction
-  colour = mix(uTarmac, uFresh, vLook.z);
+  float s = vRoad.x, u = vRoad.y, half_ = vLook.w, old = 1. - max(vLook.z, 0.), own = step(half_, 50.); // own is 0 in the open middle of a junction
+  colour = mix(uTarmac, uFresh, max(vLook.z, 0.));
   // Old tarmac: paler wheel tracks, repairs along the lane, and crazed patches.
   colour *= 1. + own * old * .05 * (cos(u * 4.2) - .5);
   colour *= 1. - old * .1 * smoothstep(.66, .67, noise(vec2(s * .09, floor(u * .55 + 9.) * 7.3)));
@@ -131,30 +170,40 @@ void main() {
   colour = mix(colour, uDry * .95, own * old * .6 * smoothstep(half_ - .35, half_ - .15, abs(u) + .5 * (noise(vec2(s * .7, sign(u) * 5.)) - .5)));
   float worn = .75 + .5 * noise(vec2(s, u) * 5.), dash = smoothstep(0., .1, 3. - mod(s, 7.) ) ;
   float painted = max(vLook.x * stroke(abs(u) - (half_ - .5), .06), vLook.y * dash * stroke(u, .06));
+  if (vLook.z < -.5) {
+    // Small grey stones, a hand wide, laid in bent rows. Dirt has two bare tracks and grass between.
+    old = 0.; painted = 0.;
+    vec2 set_ = cells(vec2(s * 7. + .6 * sin(u * 2.2), u * 7.));
+    colour = vLook.z < -1.5 ? mix(uEarth, uDry, smoothstep(.35, .6, noise(vec2(s, u) * .8) + .3 * cos(u * 3.4) * own)) : uSett * mix(1., (.88 + .24 * set_.y) * (1. - .3 * smoothstep(.16, .05, set_.x)), fine);
+  }
   for (int i = 0; i < CROSSINGS; i++) painted = max(painted, .8 * own * step(abs(s - uCross[i]), 1.6) * step(abs(u), half_ - .4) * stroke(mod(u, 1.) - .5, .24));
   colour = mix(colour, uLine, clamp(painted * mix(worn, 1., step(.95, max(vLook.x, vLook.y))), 0., 1.));
 #else
-  if (uStone > 0. && n.y < .8) {
+  if (vSort.y > .5 && n.y < .8) {
     // Dry stone: courses of uneven blocks.
     vec2 stone = cells(vec2(dot(vWorld.xz, normalize(vec2(-n.z, n.x))) * 2.1, vWorld.y * 3.6));
     colour *= mix(1., (.86 + .24 * stone.y) * (1. - .4 * smoothstep(.1, .04, stone.x)), fine);
   }
 #endif
-  oColour = vec4(colour, shadow);
+  oColour = vec4(colour, 1.);
   oNormal = vec4(n, vDepth);
-  oInfo = vec4(vId, vId == 0. ? uLeaf * 2. : uLeaf, 0., 1.); // 2 is grass, which gets no lines at all
+  oInfo = vec4(vId, vId == 0. ? vSort.x : vSort.x * .5, uLit, 1.); // 1 is grass, which gets no lines at all
 }`
 
 export const shadowVertex = /* glsl */ `
-${PLANT}
+${PLANT}${GROUND}
 void main() {
-  mat4 m = modelMatrix;
   vec3 at = position;
-#ifdef USE_INSTANCING
-  m = m * instanceMatrix;
-  at = changed(m);
+#ifdef PLANT
+  vec3 n = normal;
+  grow(at, n);
+#elif defined(GROUND)
+  vec3 n;
+  settle(at, n);
+#else
+  at = (modelMatrix * vec4(at, 1.)).xyz;
 #endif
-  gl_Position = projectionMatrix * viewMatrix * m * vec4(at, 1.);
+  gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.);
 }`
 export const shadowFragment = /* glsl */ `out vec4 o; void main() { o = vec4(1.); }`
 
@@ -167,9 +216,16 @@ uniform vec3 uEye;
 vec3 rayAt(vec2 uv) { vec4 p = uUnproject * vec4(uv * 2. - 1., 1., 1.); p.xyz /= p.w; return mat3(uCamera) * (p.xyz / -p.z); }
 `
 
+/** Every fourth depth, on a small texture that is quick to look things up in. */
+export const depthFragment = /* glsl */ `
+out vec4 o;
+uniform highp sampler2D tNormal;
+void main() { o = vec4(texelFetch(tNormal, ivec2(gl_FragCoord.xy) * 2, 0).w); }`
+
 export const aoFragment = /* glsl */ `
 in vec2 vUv; out vec4 o;
 uniform mat4 uViewProjection;
+uniform highp sampler2D tDepth;
 ${CAMERA}
 void main() {
   vec4 nd = texture(tNormal, vUv);
@@ -183,7 +239,7 @@ void main() {
     vec3 d = vec3(sqrt(1. - z * z) * vec2(cos(phi), sin(phi)), z);
     d = normalize(d + nd.xyz * 1.02) * radius * mix(.15, 1., fract(k * 7. + turn));
     vec4 c = uViewProjection * vec4(p + d, 1.);
-    float there = texture(tNormal, c.xy / c.w * .5 + .5).w, gap = c.w - there;
+    float there = texture(tDepth, c.xy / c.w * .5 + .5).r, gap = c.w - there;
     if (there > 0. && gap > .01 + c.w * .002) hidden += smoothstep(1., .3, gap / (radius * 1.6));
   }
   o = vec4(1. - hidden / 12. * smoothstep(120., 60., nd.w));
@@ -191,13 +247,18 @@ void main() {
 
 export const styleFragment = /* glsl */ `
 in vec2 vUv; out vec4 o;
-uniform sampler2D tColour, tInfo, tAo;
+uniform sampler2D tColour, tInfo, tAo, tNear, tFar;
+uniform mat4 uNear, uFar;
 uniform vec2 uSize;
 uniform float uPx;
 uniform vec3 uSunDir, uDiscDir;
-uniform vec3 cTop, cLow, cSun, cShade, cInk, cLight;
+uniform vec3 cTop, cLow, cSun, cShade, cInk, cLight, cDim;
+uniform mat4 uCar; // from the world to the car with its headlights on
+uniform vec3 uLamp; // its left headlight
+uniform float uBeam;
 ${CAMERA}${NOISE}
 const float SHADE = .8, AO = .3, BANDS = 8., LINE = 1.1, DISC = .1;
+const vec3 BEAM = vec3(1., .84, .56);
 
 float band(float x, float n, float soft) { x *= n; return (floor(x) + smoothstep(.5 - soft, .5 + soft, fract(x))) / n; }
 
@@ -213,6 +274,49 @@ vec3 sky(vec3 ray) {
 /** How much of the air lies between the eye and a point. */
 float haze(float far) { return .82 * (1. - exp(-far / 2600.)); }
 
+float lit(sampler2D map, vec3 c, float radius) {
+  float sum = 0.;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) sum += step(c.z, texture(map, c.xy + vec2(x, y) * radius).r);
+  return sum / 9.;
+}
+/** How much sun reaches a point. */
+float sunlit(vec3 p, vec3 n, float leaf) {
+  vec3 a = (uNear * vec4(p + n * (.05 + leaf * .4), 1.)).xyz * .5 + .5, b = (uFar * vec4(p + n * (.35 + leaf * .6), 1.)).xyz * .5 + .5;
+  vec2 ia = abs(a.xy - .5);
+  // Sharp shadows melt into the coarse ones, and those into none, by distance, as the coarse ones move in steps.
+  float far = smoothstep(.4, .49, max(ia.x, ia.y)), none = smoothstep(140., 200., distance(p, uEye)), sun = 0.;
+  if (far < 1.) sun += (1. - far) * lit(tNear, a, .0004);
+  if (far > 0.) sun += far * (none < 1. ? mix(lit(tFar, b, .0003), 1., none) : 1.);
+  return sun;
+}
+
+/**
+ * How much the headlights light a point: a wide, flat cone from each.
+ * shortcut: they shine through things, upgrade to a shadow map when lit ground behind a wall shows.
+ */
+float beamed(vec3 p, vec3 n) {
+  vec3 q = (uCar * vec4(p, 1.)).xyz, m = mat3(uCar) * n;
+  float sum = 0.;
+  for (float s = -1.; s < 2.; s += 2.) {
+    vec3 d = q - vec3(s * uLamp.x, uLamp.yz);
+    if (d.z <= 0.) continue;
+    float off = length(vec2(d.x / .5, d.y / (d.y > 0. ? .17 : .4)) / d.z);
+    // The road is lit at a very flat angle, so anything that faces the lamps at all counts in full.
+    sum += smoothstep(1., .45, off) * smoothstep(-.02, .02, dot(m, -normalize(d))) * smoothstep(95., 45., d.z) / (1. + d.z * d.z / 700.);
+  }
+  return sum;
+}
+/** The beams as they show in the air, by where the line of sight passes closest to the middle of each. */
+float haloed(vec3 ray, float far) {
+  vec3 e = (uCar * vec4(uEye, 1.)).xyz, r = mat3(uCar) * ray;
+  float sum = 0.;
+  for (float s = -1.; s < 2.; s += 2.) {
+    vec3 d = e - vec3(s * uLamp.x, uLamp.yz), q = d + r * clamp(-dot(d.xy, r.xy) / max(dot(r.xy, r.xy), 1e-6), 0., far);
+    sum += pow(smoothstep(1., 0., length(q.xy) / (.14 + .16 * max(q.z, 0.))), 2.) * smoothstep(-.05, .1, q.z) * exp(-max(q.z, 0.) / 6.);
+  }
+  return sum;
+}
+
 /** Colour of the scene at a point before any marks are drawn. */
 vec3 paint(vec2 uv, vec4 nd) {
   vec3 ray = rayAt(uv);
@@ -222,11 +326,15 @@ vec3 paint(vec2 uv, vec4 nd) {
   vec2 q = 2. / uSize;
   float open = (texture(tAo, uv + q * vec2(.5, .5)).r + texture(tAo, uv + q * vec2(-1.5, .5)).r + texture(tAo, uv + q * vec2(.5, -1.5)).r + texture(tAo, uv + q * vec2(-1.5, -1.5)).r) / 4.;
   open = mix(1., pow(open, 1.6), AO);
-  float facing = max(dot(n, uSunDir), 0.), level = smoothstep(.1, .13, facing) * smoothstep(.3, .7, base.a);
+  float facing = max(dot(n, uSunDir), 0.), level = smoothstep(.1, .13, facing);
+  if (level > 0.) level *= smoothstep(.3, .7, sunlit(uEye + ray * nd.w, n, min(texture(tInfo, uv).g * 2., 1.)));
   vec3 tint = mix(vec3(1.), cShade, SHADE);
   vec3 c = base.rgb * mix(tint, mix(vec3(1.), cSun, .5), level) * mix(vec3(1.), tint, (1. - open) * .8);
   // Slopes that face away a little are a shade darker, so hills read from far off.
   c *= mix(1., .93 + .07 * smoothstep(.35, .4, facing), level);
+  c *= cDim;
+  if (uBeam > 0.) c += base.rgb * BEAM * uBeam * beamed(uEye + ray * nd.w, n);
+  c = mix(c, base.rgb, texture(tInfo, uv).b);
   return mix(c, mix(cLow, cLight, .12), haze(nd.w));
 }
 
@@ -242,7 +350,7 @@ float edge(vec2 uv, float w, vec4 c) {
   float other = max(max(abs(info.r - texture(tInfo, uv - vec2(q.x, 0)).r), abs(info.r - texture(tInfo, uv + vec2(q.x, 0)).r)), max(abs(info.r - texture(tInfo, uv - vec2(0, q.y)).r), abs(info.r - texture(tInfo, uv + vec2(0, q.y)).r)));
   // Leaves are drawn as one clump, not one by one.
   float leaf = max(info.g, max(max(texture(tInfo, uv - vec2(q.x, 0)).g, texture(tInfo, uv + vec2(q.x, 0)).g), max(texture(tInfo, uv - vec2(0, q.y)).g, texture(tInfo, uv + vec2(0, q.y)).g)));
-  if (leaf > 1.5) return 0.;
+  if (leaf > .75) return 0.;
   if (leaf > 0.) { jump *= step(.002, other); bend = 0.; }
   // Far away, lines crowd together: keep only silhouettes there, and let those fade into the air.
   float far = 1. / max(max(ic, 1e-5), max(max(i.x, i.y), max(i.z, i.w))), near = smoothstep(45., 12., far);
@@ -254,6 +362,7 @@ void main() {
   vec4 nd = texture(tNormal, vUv);
   vec3 c = paint(vUv, nd);
   c = mix(c, mix(cInk, c * c * .45, .25), edge(vUv, LINE * uPx * .62, nd));
+  if (uBeam > 0.) c += .3 * BEAM * uBeam * haloed(rayAt(vUv), nd.w > 0. ? nd.w : 1e4);
   c *= 1. + .18 * (.16 * (noise(p * 1.3) - .5) + .12 * (hash(floor(p * uPx)) - .5) + .07 * (fbm(p * .05) - .5));
   o = vec4(max(c, 0.), 1.);
 }`
