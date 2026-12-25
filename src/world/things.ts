@@ -101,7 +101,8 @@ export function buildThings({ ways, where, squares, posts, vines, ground, turbin
   }
   for (const { at: near, side, kind } of sides.signs ?? []) {
     const at = (crossed(near, side)?.[1] ?? near - 1) + 1, p = beside(at, side, 1.4, 0), { dx, dz } = road.at(at), kit = kitAt(p.x, p.z), face = new THREE.Matrix4().makeRotationY(Math.atan2(-dx, -dz)).setPosition(p)
-    if (!shown(p.x, p.z)) continue
+    // Where its road ends, the edge can be in the middle of the next one.
+    if (!shown(p.x, p.z) || where.covered(p.x, p.z, 0.3)) continue
     kit.pole('metal', p.clone().add(vec(0, -0.5, 0)), p.clone().add(vec(0, 2.6, 0)), 0.035, 0.035)
     // Each face is a plate with a smaller one in front of it.
     const plate = (role: Role, sides: number, r: number, z: number, turn = 0) => kit.add(role, new THREE.CylinderGeometry(r, r, 0.03, sides).rotateY(turn).rotateX(Math.PI / 2).translate(0, 2.4, z).applyMatrix4(face))
