@@ -14,7 +14,9 @@
   } = $props()
   const index = $derived(loaded?.index), roads = $derived(loaded?.roads)
   const chosen = $derived(CARS[car])
-  const turn = (by: number) => { car = (car + by + CARS.length) % CARS.length }
+  const shown = CARS.filter(c => !c.dev)
+  // The dev menu may have picked one that is not shown here, so it steps past those from any car.
+  const turn = (by: number) => { do car = (car + by + CARS.length) % CARS.length; while (CARS[car].dev) }
   const count = $derived((index?.tracks.length ?? 0) + 1), picked = $derived(index?.tracks[track])
   const next = (by: number) => { if (index) choose((track + by + count) % count) }
   const times = Object.keys(TIMES) as Time[]
@@ -57,7 +59,7 @@
         <header class="flex items-center gap-2">
           <div class="mr-auto"><h2 class="text-2xl leading-tight font-bold">{chosen.name}</h2><p class="text-sm text-ink/70">{chosen.model}. {chosen.about}</p></div>
           <button class="button size-10 text-xl" onclick={() => turn(-1)} aria-label="Previous car">‹</button>
-          <span class="w-9 text-center text-sm whitespace-nowrap tabular-nums" aria-live="polite">{car + 1} / {CARS.length}</span>
+          <span class="w-9 text-center text-sm whitespace-nowrap tabular-nums" aria-live="polite">{shown.indexOf(chosen) + 1 || '–'} / {shown.length}</span>
           <button class="button size-10 text-xl" onclick={() => turn(1)} aria-label="Next car">›</button>
         </header>
         <div class="my-3 grid aspect-[52/33] place-items-center overflow-hidden rounded-lg border-2 border-ink bg-[#b4e0ea]">

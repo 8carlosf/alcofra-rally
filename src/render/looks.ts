@@ -3,7 +3,7 @@ const ROLES = {
   tarmac: '#b9b2a6', fresh: '#7d8088', sett: '#a9a59d', line: '#fffbe8',
   grass: '#8dbb3f', dry: '#d6bb7c', earth: '#b98c5e', litter: '#a58a4e', heath: '#a3a04c', field: '#c9b14e', rock: '#a9a3a6',
   bark: '#6b4a3d', pale: '#cbb9a0', cork: '#b4532f', eucalyptus: '#7fa878', pine: '#4f8a4a', oak: '#8cc044', olive: '#9aae78', bush: '#7fa63c', bracken: '#b5b246', heather: '#8f8a4c', woods: '#6f9a52', water: '#6d9fa6', tile: '#7f92cf', vine: '#79b03a',
-  granite: '#b7ada0', plaster: '#f3e3c3', white: '#faf6ea', peach: '#ecb98c', lime: '#a9c873', brick: '#c9774f', roof: '#e0683a', slate: '#6d7480', metal: '#d3d9dc', wood: '#9a6b45', dark: '#2a2f38', accent: '#e0493a', green: '#2f7d5b', glass: '#5f93a8', blue: '#2b6fb5', yellow: '#e3b83a', azure: '#1273de', gold: '#b98a42', glow: '#ff1408', lamp: '#fffbe8',
+  granite: '#b7ada0', plaster: '#f3e3c3', white: '#faf6ea', peach: '#ecb98c', lime: '#a9c873', brick: '#c9774f', roof: '#e0683a', slate: '#6d7480', metal: '#d3d9dc', wood: '#9a6b45', dark: '#2a2f38', accent: '#e0493a', green: '#2f7d5b', glass: '#5f93a8', blue: '#2b6fb5', yellow: '#e3b83a', azure: '#1273de', red: '#d3222a', orange: '#ee7420', verde: '#94cf2c', silver: '#c3c9d1', pepper: '#86867f', gold: '#b98a42', glow: '#ff1408', flame: '#ff8a1e', lamp: '#fffbe8',
 } as const
 export type Role = keyof typeof ROLES
 export const COLOURS: Record<Role, string> = ROLES
@@ -23,7 +23,7 @@ export const TIMES = {
 export type Time = keyof typeof TIMES
 
 /** What shines by itself, in any light. */
-export const LIT: Role[] = ['glow', 'lamp']
+export const LIT: Role[] = ['glow', 'lamp', 'flame']
 
 /** What gets the lines and shade of leaves. */
 export const LEAVES: Role[] = ['eucalyptus', 'pine', 'oak', 'olive', 'bush', 'heather', 'bracken', 'vine', 'dry']

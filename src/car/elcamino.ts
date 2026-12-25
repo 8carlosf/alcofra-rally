@@ -12,7 +12,7 @@ export const ELCAMINO: Size = { length: 5.121, width: 1.826, height: 1.407, whee
  * clutch, but its converter slips in the same way.
  */
 export const ELCAMINO_SPECS: Specs = {
-  size: ELCAMINO, mass: 1545, front: 0.58, gears: [10.22, 5.86, 3.73, 2.5],
+  size: ELCAMINO, mass: 1545, front: 0.58, brakes: { hold: 0.86 }, gears: [10.22, 5.86, 3.73, 2.5],
   engine: { power: 264700, tuned: 1, idle: 73, clutch: 210, best: 367, wide: 315, peak: 550, down: 230, up: 577, heavy: 0.2, red: 5500 },
 }
 

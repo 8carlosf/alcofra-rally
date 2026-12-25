@@ -12,8 +12,10 @@
   const ROUND = 420
   const line = (road: Road) => `M${Array.from({ length: Math.ceil(road.length / 12) + 1 }, (_, i) => { const p = road.at(i * 12); return `${p.x.toFixed(0)} ${p.z.toFixed(0)}` }).join('L')}`
   const roads = $derived(ways.map(({ road }) => line(road)).join('')), track = $derived(route && line(route))
-  const MOST = 7000, FROM = -130, TO = 130
-  const angle = (revs: number) => FROM + (TO - FROM) * Math.min(revs / MOST, 1)
+  const FROM = -130, TO = 130
+  /** Where the rev counter ends: 7,000, or further for an engine that revs higher. */
+  const most = $derived(Math.max(Math.ceil((engine.red + 250) / 1000) * 1000, 7000))
+  const angle = (revs: number) => FROM + (TO - FROM) * Math.min(revs / most, 1)
   const at = (degrees: number, r: number) => `${(100 + r * Math.sin(degrees * Math.PI / 180)).toFixed(2)} ${(100 - r * Math.cos(degrees * Math.PI / 180)).toFixed(2)}`
   const arc = (from: number, to: number, r: number) => `M${at(angle(from), r)}A${r} ${r} 0 ${angle(to) - angle(from) > 180 ? 1 : 0} 1 ${at(angle(to), r)}`
 </script>
@@ -38,8 +40,8 @@
 
 <svg viewBox="0 0 200 200" class="pointer-events-none fixed right-(--right) bottom-(--bottom) size-52" role="img" aria-label="Rev counter and speedometer">
   <circle cx="100" cy="100" r="97" class="fill-paper stroke-ink" stroke-width="4" />
-  <path d={arc(engine.red, MOST, 84)} class="fill-none stroke-red" stroke-width="10" />
-  {#each Array.from({ length: 15 }, (_, i) => i * 500) as mark (mark)}
+  <path d={arc(engine.red, most, 84)} class="fill-none stroke-red" stroke-width="10" />
+  {#each Array.from({ length: most / 500 + 1 }, (_, i) => i * 500) as mark (mark)}
     <path d="M{at(angle(mark), 89)}L{at(angle(mark), mark % 1000 === 0 ? 77 : 82)}" class="stroke-ink" stroke-width={mark % 1000 === 0 ? 3 : 1.5} />
     {#if mark % 1000 === 0}<text transform="translate({at(angle(mark), 66)})" text-anchor="middle" dominant-baseline="central" class="fill-ink font-semibold" font-size="14">{mark / 1000}</text>{/if}
   {/each}

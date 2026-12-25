@@ -162,7 +162,7 @@
     driven = car
     ride.camera = CAMERAS[camera]
     ride.lights = time !== 'day'
-    sound = new Sound(CARS[car].voice)
+    sound = new Sound(CARS[car])
     sound.mute(muted)
   }
   /** Picks a car. While driving it takes the place of the other one, standing still. */
@@ -281,10 +281,10 @@
 {#if mode !== 'menu'}<p class="pointer-events-none fixed top-[max(8px,env(safe-area-inset-top))] right-(--right) rounded bg-ink/60 px-1.5 text-xs text-white tabular-nums">{rate} fps</p>{/if}
 {#if help}<Controls close={() => showHelp(false)} />{/if}
 {#if dev}
-  <section class="card fixed top-3 left-(--left) z-10 px-3 py-2 text-sm" aria-label="Dev menu">
+  <section class="card fixed top-3 left-(--left) z-10 mr-(--right) max-w-4xl px-3 py-2 text-sm" aria-label="Dev menu">
     <h2 class="font-bold">Dev</h2>
     {#snippet row(label: string, names: string[], picked: number, pick: (i: number) => void)}
-      <div class="mt-1 flex items-center gap-2" role="group" aria-label={label}>
+      <div class="mt-1 flex flex-wrap items-center gap-2" role="group" aria-label={label}>
         <span class="w-14">{label}</span>
         {#each names as name, i (name)}
           <!-- Lets go of the button, or the driving keys would press it. -->

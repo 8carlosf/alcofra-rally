@@ -1,6 +1,6 @@
 # The cars
 
-All are drawn in code: `src/car/body.ts` has the parts they share, `starlet.ts`, `mazda.ts`, `elcamino.ts` and `alpine.ts` the shape of each. The A110 is too round for the flat sides of `body.ts`: `shell.ts` pulls a smooth skin over a net of points, and cuts its doors, glass and lamps out of that skin. Photos were only looked at: none is copied, traced or shipped. The number plates are made up from the names of the models and engines. Never use a real one.
+All are drawn in code: `src/car/body.ts` has the parts they share, and a file for each car has its shape. The A110 and the eight sports cars are too round for the flat sides of `body.ts`: `shell.ts` pulls a smooth skin over a net of points, and cuts doors, glass and lamps out of that skin. Photos were only looked at: none is copied, traced or shipped. The number plates are made up from the names of the models and engines. Never use a real one.
 
 ## Toyota Starlet KP61, 3-door
 
@@ -54,6 +54,26 @@ Blue, after photos of the car from the front, the side and the back: round lamps
 | Track | 1,555 front, 1,550 rear | Goo-net for the [GTS](https://www.goo-net-exchange.com/catalog/ALPINE__A110/10157672/), seen in search results. It gives 1,570 and 1,565 for others |
 | Wheels | 646 across, 220 wide | 235/40 R18 at the back, Goo-net. The front ones are 205/40 and a little smaller, but the model has one size, with a width in between |
 
+## The eight sports cars
+
+Made like the A110, from a smooth skin, after photos on Wikimedia Commons from all sides. Another model judged pictures of them against those photos, round after round. Sizes in mm.
+
+| | Length, width, height | Wheelbase | Track, front and rear | Sources |
+|---|---|---|---|---|
+| Porsche 930 Turbo 3.3 | 4,291, 1,775, 1,310 | 2,272 | 1,432, 1,492 | [Turbosition](https://turbosition.com/en/porsche-930/technical-specifications), [Wikipedia](https://en.wikipedia.org/wiki/Porsche_930), [Stuttcars](https://stuttcars.com/porsche-911-turbo-3-3-930/) |
+| Lamborghini Miura P400 S | 4,360, 1,760, 1,055 | 2,500 | 1,400 | [Wikipedia](https://en.wikipedia.org/wiki/Lamborghini_Miura), supercarnostalgia.com, lambocars.com |
+| Mazda Miata NA 1.6 | 3,970, 1,675, 1,235 | 2,265 | a guess | [Wikipedia](https://en.wikipedia.org/wiki/Mazda_MX-5_(NA)), [Moss](https://mossmiata.com/miata-1990) |
+| Ford Mustang "Eleanor" | 4,663, 1,801, 1,311 | 2,743 | a guess | [Wikipedia](https://en.wikipedia.org/wiki/Eleanor_(automobile)), and the [1967 Mustang](https://en.wikipedia.org/wiki/Ford_Mustang_(first_generation)) for the size |
+| BMW M3 E30 | 4,345, 1,680, 1,370 | 2,562 | a guess | [Wikipedia](https://en.wikipedia.org/wiki/BMW_M3), e9coupe.com |
+| Audi R8 4.2 | 4,431, 1,904, 1,249 | 2,650 | a guess | [Wikipedia](https://en.wikipedia.org/wiki/Audi_R8_(Type_42)), ultimatespecs.com |
+| Ferrari F40 | 4,358, 1,970, 1,124 | 2,450 | 1,594, 1,606 | [Wikipedia](https://en.wikipedia.org/wiki/Ferrari_F40), ultimatespecs.com |
+| McLaren F1 | 4,287, 1,820, 1,140 | 2,718 | 1,520, 1,472 | [Wikipedia](https://en.wikipedia.org/wiki/McLaren_F1), ultimatespecs.com. The real front track is 1,568, but then the tyres show beside the nose of the model |
+
+**Lamps that move** (`wink` in `shell.ts`, `folds` in `car.ts`). They take 0.7 s, a guess.
+
+- The Miura's lie flat in the bonnet, looking at the sky between black lashes. Switched on, they turn up about their front edge. That motors turn them up is known; where the hinge sits is a guess.
+- The Miata's and the F40's are pods under a lid in body colour. The F40 also has fixed lamps under clear covers.
+
 Everything else on the cars (glass, doors, overhangs, lamps) is judged by eye. The rear of the Starlet follows photos of other KP61s.
 
 ## Driving
@@ -67,7 +87,8 @@ The aim is real behaviour that is easy to live with. Weight, power, gears, weigh
 - The El Camino spins its wheels through first gear and most of second. It is heavy at the front, but the gas pushes its tail out.
 - The A110 has its engine behind the seats and modern tyres. It slides less than the others under gas, but the handbrake turns it round as easily.
 - Steering gently with some gas holds the road.
-- Standing still with the handbrake on, gas spins the rear wheels while the front ones hold the car. A real handbrake locks the rear wheels: this is a line lock, for the fun of it. It works when the engine beats the grip of the tyres, so in first gear for all four.
+- Standing still with the handbrake on, gas spins the rear wheels while the front ones hold the car. A real handbrake locks the rear wheels: this is a line lock, for the fun of it. It works when the engine beats the grip of the tyres, so in first gear for all but the Miata, which hardly manages it.
+- The brakes differ (`brakes` in each car's file): how hard they press, and whether there is ABS. Without it, brakes that press harder than the tyres hold drag the front tyres, which marks the ground and squeals. That happens off the tarmac. With it (A110, M3, R8) the car stops shorter.
 - The clutch lets the engine turn freely. Let go with the engine above the speed of the wheels, it pulls up to 1.8 times as hard until they meet, so even the Mazda spins its wheels.
 - The car changes gear by itself, and the driver can force a change. A gear forced up is kept for at least 3 seconds (`KEEP`), or the car would change straight back down. A forced change down that would turn the engine too fast is refused.
 
@@ -91,7 +112,7 @@ More about the El Camino:
 - **Gears: a guess.** The 200-4R automatic, 2.74, 1.57, 1 and 0.67, with a 3.73 axle. motor-car.net lists both for these cars, and the [Monte Carlo SS](https://montecarloss.com/SS_FAQ_5.html) of the same years, a sister car, had them. A car with another engine may well have another gearbox or axle.
 - **Balance.** 58% on the front, a listing for 1987 seen only in search results, with another engine.
 - **Automatic.** Its converter is modelled as a clutch that slips below 2,000 rpm. The extra torque a real one gives when pulling away is left out. It changes up by engine speed, so spinning wheels make it change early.
-- **Air drag** is the same number for all four cars, so its top speed is too high. The road is too short and twisty to reach it.
+- **Air drag** is the same number for all cars without their own (`air`), so its top speed is too high. The road is too short and twisty to reach it.
 
 More about the A110:
 
@@ -101,7 +122,29 @@ More about the A110:
 - **Tyres.** `grip` 1.1 makes them hold a tenth better than those of the older cars, a guess.
 - **Red.** From 6,650 rpm, [WhichCar](https://www.whichcar.com.au/reviews/2018-alpine-a110-review). PistonHeads says 7,000.
 
-Not there yet: jumping over crests, damage, and cars other than these four.
+The eight sports cars:
+
+| | Weight without driver | Power as sold | Gears, and axle | 0 to 100 in the model, and as published | Top speed in the model, and as published |
+|---|---|---|---|---|---|
+| 930 | 1,300 kg | 300 PS | 2.25, 1.30, 0.893, 0.625, 4.22 | 5.5 s, 5.4 | 258 km/h, 260 |
+| Miura | 1,292 kg | 370 PS | 2.52, 1.735, 1.225, 1, 0.815, 4.09 | 5.6 s, measured 6.7 to 7 | 274 km/h |
+| Miata | 980 kg | 115 hp | 3.136, 1.888, 1.33, 1, 0.814, 4.3 | 8.6 s, 8.6 to 9.2 to 60 mph | 193 km/h |
+| Mustang | 1,470 kg | 400 hp | a guess, a four-speed Toploader and 3.5 | 5.5 s | 216 km/h |
+| M3 | 1,165 kg | 200 PS | 3.72, 2.4, 1.77, 1.26, 1, 3.25 | 6.6 s, 6.5 to 6.7 | 220 km/h, 235 |
+| R8 | 1,560 kg | 420 PS | 4.373, 2.709, 1.878, 1.411, 1.126, 0.928, 3.462 | 4.5 s, 4.6 | 277 km/h, 301 |
+| F40 | 1,235 kg | 478 PS | 2.77, 1.72, 1.23, 0.96, 0.77, 2.73 | 4.1 s, 4.1 | 326 km/h, 321 to 324 |
+| McLaren | 1,140 kg | 627 PS | 3.23, 2.19, 1.71, 1.39, 1.16, 0.93, 2.37 | 3.2 s, 3.4 | 356 km/h, 386 |
+
+Sources as for the sizes, with [S14](https://en.wikipedia.org/wiki/BMW_S14) and [S70/2](https://en.wikipedia.org/wiki/BMW_M70) for the engines of the M3 and the McLaren.
+
+- **Power** is changed (`tuned`) to match the times: 0.86 for the Miura, 0.95 for the R8, 1.15 for the Miata.
+- **Late turbos** (`turbo` in `Engine`). The 930 has 58% of its pull until the turbo wakes, and then the rest over about half a second. The F40 has 60% and is quicker to answer. Where and how fast the boost comes are guesses.
+- **Four driven wheels** (`fronts`). The R8 sends 30% to the front. It helps on loose ground, and does little on tarmac.
+- **Easy to drive** (`tame`). The F40 and the McLaren give their rear tyres no more gas than they can hold, so they hardly spin. The real cars had no such help: it is there to make them easy.
+- **Grip** (`grip`): 1.42 for the McLaren, which takes a bend at about 1.45 g. The real one, about 1.2 to 1.3. F40 1.25, R8 1.2, M3 1.1, the others about 1. All guesses, set by feel and by how old the tyres are.
+- **Balance**: published for the 930 (39% on the front), the R8 (44%) and the McLaren (42%), a guess for the rest. The 930 does not throw out its tail when you let go of the gas, as the real one is feared for.
+
+Not there yet: jumping over crests and damage.
 
 ## On the road
 
@@ -122,8 +165,10 @@ What to tune:
 | `GRIP` 1.1 | `drive.ts` | grip on tarmac |
 | `STEADY` 0.99 | `drive.ts` | grip of the rear against the front: lower slides sooner |
 | `CATCH` 0.8, `CALM` 1.5 | `drive.ts` | how much the car helps to hold a slide and to end it |
-| `tuned` 1.4 in `FOUR`, 1 for the V8 | `drive.ts`, `elcamino.ts` | power against the real engine |
+| `tuned` 1.4 in `FOUR`, 1 for the El Camino | `drive.ts`, the file of each car | power against the real engine |
 | `clutch`, `down`, `up` | the same | engine speeds where the clutch slips and where it changes gear |
+| `SETTLE` 1.5, `SPUN` 5, `EARNED` 0.5, `ROOM` 0.8 | `drive.ts` | keep the gearbox from going up and down all the time, on hills and with spinning wheels |
+| `BEGIN` 0.65, `CAUGHT` 1.15 | `drive.ts` | at a start, the shares of `clutch` where the revs you hear begin and where the wheels have caught up. The pull does not change |
 | `REV` 1500, `DUMP` 800, `BITE` 1.8 | `drive.ts` | with the clutch: how quickly the engine picks up, how quickly it drops when let go, and how much harder it pulls then |
 | `LOOSE` 0.4, `SOFT` 0.08 | `drive.ts` | grip lost and drag off the tarmac |
 | `DIG` 10, `BITTEN` 0.1 | `drive.ts` | wheel speed in m/s where all of that grip is lost, and the share lost when the wheels hardly turn |
@@ -131,6 +176,12 @@ What to tune:
 | `BUMP` 0.02, `CLIFF` 1.05 | `land.ts` | height of the bumps, and how steep the ground must be to stop the car |
 | `CAMERAS`, `SWING` | `ride.ts` | the two cameras, and how late they swing round. The ` key switches between them |
 | `BACK` 0.5, `FASTER` 0.12 | `ride.ts` | how quickly the camera goes back after looking round, at a standstill and for each m/s |
+
+Metres to stop from 100 km/h on the flat, in the model. Only four are set to a measured car: the R8 ([35.6](https://www.autohome.com.cn/511/5940/3/Section.html)), the F40 ([36.3 from 60 mph](https://fastestlaps.com/models/ferrari-f40), about 39 from 100 km/h), the McLaren ([39 from 60 mph](https://fastestlaps.com/models/mclaren-f1), about 42) and the Miata ([51 to 54 from 70 mph](https://forum.miata.net/vb/showthread.php?t=352088), about 40 to 43, a forum on a later one). The rest are guesses by age and tyres. Brakes do not get hot and fade.
+
+| R8 | A110 | F40 | M3 | McLaren | Miata | 930 | Starlet | Miura | Mustang | Mazda | El Camino |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 37 | 39 | 39 | 40 | 42 | 42 | 44 | 46 | 47 | 48 | 49 | 49 |
 
 ## Sound
 
@@ -143,7 +194,7 @@ All of it is made in code: nothing is a recording. `note.ts` builds the engine f
 | Firing order | [1-3-4-2](https://rollaclub.com/board/topic/334-1978-81-13l-corolla), a forum | [1-3-4-2](https://bestautosplus.blogspot.com/2009/08/specday-tuesday.html), a blog, for a 1300 Familia |
 | Idle | 750 rpm, the same forum. The model idles at 860 | no source found |
 
-From this follow the pitch (a four fires twice a turn), an even beat, the ticking of the Starlet's pushrods and a quieter, slightly deeper Mazda. How long the pipes are, how loud each part is and where the red starts on the rev counter (6,000) are guesses. The sound was not compared with a real car.
+From this follow the pitch (a four fires twice a turn), an even beat, the ticking of the Starlet's pushrods and a quieter, slightly deeper Mazda. How long the pipes are, how loud each part is and where the red starts on the rev counter (6,000) are guesses.
 
 The El Camino has a V8 of 5,733 cc, 101.6 x 88.4 mm, with pushrods. It fires [1-8-4-3-6-5-7-2](https://www.manualslib.fr/manual/448800/Chevrolet-Performance-Zz4.html?page=6), with the odd cylinders on the left and the even ones on the right.
 
@@ -153,8 +204,32 @@ The El Camino has a V8 of 5,733 cc, 101.6 x 88.4 mm, with pushrods. It fires [1-
 - **Idle.** 700 rpm. GM's instructions set the ignition at 650.
 - **Red.** From 5,500 rpm on the rev counter, a guess below the 5,800 limit.
 
-The A110 has a turbo four of 1,798 cc, 79.7 x 90.1 mm. It fires as evenly as the other fours, through a short exhaust, as the engine is right in front of it. The turbo smooths the beat and whistles under gas, higher with the revs. The pitch and loudness of the whistle, the length of the pipes and the idle at 800 rpm are guesses. The pops when you let go of the gas are left out.
+The A110 has a turbo four of 1,798 cc, 79.7 x 90.1 mm. It fires as evenly as the other fours, through a short exhaust, as the engine is right in front of it. The turbo smooths the beat and whistles under gas, higher with the revs. The pitch and loudness of the whistle, the length of the pipes and the idle at 800 rpm are guesses.
+
+The eight sports cars, each with the firing order and layout of its engine. All loudness, pipe lengths and turbo whistles are guesses.
+
+| | Engine | Fires | Red from |
+|---|---|---|---|
+| 930 | flat six, 3,299 cc, turbo, air-cooled, so it clatters | 1-6-2-4-3-5 | 6,700 |
+| Miura | V12, 3,929 cc | six times a turn, evenly | 7,700 |
+| Miata | twin cam four, 1,597 cc | as the other fours | 7,000 |
+| Mustang | 351 V8, pushrods, pipes that end in the sills | 1-3-7-2-6-5-4-8, from memory, with the burble of the El Camino | 6,000 |
+| M3 | twin cam four, 2,302 cc, four throttles | as the other fours | 7,250 |
+| R8 | V8, 4,163 cc | as the El Camino, a guess | 8,250, not confirmed |
+| F40 | V8 with a flat crank, 2,936 cc, two turbos | an even beat in each pipe, without a burble | 7,750 |
+| McLaren | V12, 6,064 cc, breathing over the driver's head | six times a turn, evenly | 7,500 |
+
+**Depth.** Every burst of gas starts suddenly, is a little different from the last, and carries its own hiss. A steady hiss with one clean note on top sounds like a vacuum cleaner. The pipes, the silencer (125 Hz) and a bark (480 and 1,100 Hz) shape it, `sound.ts` lifts the low notes, and a short echo gives it space. How the sound spreads over low and high notes was set beside twelve recordings on Wikimedia Commons, among them an F40, a Countach, a 911 R, a Cobra and a Chevelle. In those, the strongest note holds a tenth to a half of the energy; before, it held nearly all of it here. The hiss and the notes above 1,200 Hz were then turned down further, on purpose, because they were tiring to listen to. Only measured: nobody has compared them by ear.
+
+**Pops, bangs and flames** (`pops.ts`, `fuel` in `cars.ts`). Fuel that did not burn [goes off in the hot exhaust](https://en.wikipedia.org/wiki/Back-fire) when the gas is let go. It takes a second or so of gas at high revs, and never happens otherwise. Each car then has its own chance of a burst of one to four bangs, more when it was driven harder. Some also bang now and then when they change up. Flames show for a strong bang only.
+
+- The F40 does it most, about five times in six that it could: drivers write of [crackles and pops](https://doubleapex.co.za/ferrari-f40-driven/) when they lift, and flames of up to half a metre.
+- The A110 [pops when you lift](https://www.topgear.com/car-reviews/alpine/a110/driving), without flames.
+- The 930, Miura, Mustang and Starlet do it less. How often is a guess, from turbos, carburettors and open exhausts.
+- The other six have none.
+
+**Brakes.** Pads rub, louder at speed. The weaker old ones squeak just before the car stands. ABS makes the rubbing stutter.
 
 ## Looking at them
 
-`mise run dev`, then open `/car.html`, `/car.html?car=mazda`, `/car.html?car=camino` or `/car.html?car=alpine` at the address it shows. Arrow keys drive, space is the handbrake, L the lights. Drag to turn, scroll to come closer. The ground there is flat and all tarmac. The page is not part of the build.
+`mise run dev`, then open `/car.html`, `/car.html?car=mazda`, or any other part of a name from the list in `cars.ts`, at the address it shows. `&turn=90&tilt=5&far=6` sets where you look from. Arrow keys drive, space is the handbrake, L the lights. Drag to turn, scroll to come closer. The ground there is flat and all tarmac. The page is not part of the build.

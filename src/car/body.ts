@@ -201,13 +201,16 @@ export class Body extends Kit {
   }
 }
 
-/** Letters drawn with straight strokes, in a box 0.6 wide and 1 high. Only the ones the plates need. */
+/** Letters drawn with straight strokes, in a box 0.6 wide and 1 high. Only the ones the cars need. */
 export const STROKES: Record<string, number[][]> = {
   K: [[0, 0, 0, 1], [0, 0.4, 0.6, 1], [0.2, 0.6, 0.6, 0]], P: [[0, 0, 0, 1, 0.6, 1, 0.6, 0.45, 0, 0.45]],
+  O: [[0, 0, 0, 1, 0.6, 1, 0.6, 0, 0, 0]], R: [[0, 0, 0, 1, 0.6, 1, 0.6, 0.45, 0, 0.45], [0.25, 0.45, 0.6, 0]], S: [[0.6, 1, 0, 1, 0, 0.5, 0.6, 0.5, 0.6, 0, 0, 0]], C: [[0.6, 1, 0, 1, 0, 0, 0.6, 0]],
+  H: [[0, 0, 0, 1], [0.6, 0, 0.6, 1], [0, 0.5, 0.6, 0.5]], T: [[0, 1, 0.6, 1], [0.3, 1, 0.3, 0]], U: [[0, 1, 0, 0, 0.6, 0, 0.6, 1]], B: [[0, 0, 0, 1, 0.5, 1, 0.5, 0.5, 0.6, 0.5, 0.6, 0, 0, 0], [0, 0.5, 0.5, 0.5]],
   M: [[0, 0, 0, 1, 0.3, 0.45, 0.6, 1, 0.6, 0]], Z: [[0, 1, 0.6, 1, 0, 0, 0.6, 0]], D: [[0, 0, 0, 1, 0.4, 1, 0.6, 0.8, 0.6, 0.2, 0.4, 0, 0, 0]],
   L: [[0, 1, 0, 0, 0.6, 0]], I: [[0.3, 0, 0.3, 1]], N: [[0, 0, 0, 1, 0.6, 0, 0.6, 1]], E: [[0.6, 1, 0, 1, 0, 0, 0.6, 0], [0, 0.5, 0.5, 0.5]],
   0: [[0, 0, 0, 1, 0.6, 1, 0.6, 0, 0, 0]], A: [[0, 0, 0.3, 1, 0.6, 0], [0.12, 0.35, 0.48, 0.35]],
-  1: [[0.1, 0.8, 0.35, 1, 0.35, 0]], 4: [[0.45, 0, 0.45, 1, 0, 0.3, 0.6, 0.3]],
+  X: [[0, 0, 0.6, 1], [0, 1, 0.6, 0]], F: [[0, 0, 0, 1, 0.6, 1], [0, 0.5, 0.5, 0.5]], G: [[0.6, 1, 0, 1, 0, 0, 0.6, 0, 0.6, 0.5, 0.35, 0.5]], V: [[0, 1, 0.3, 0, 0.6, 1]], 2: [[0, 1, 0.6, 1, 0.6, 0.55, 0, 0, 0.6, 0]], 7: [[0, 1, 0.6, 1, 0.2, 0]],
+  1: [[0.1, 0.8, 0.35, 1, 0.35, 0]], 3: [[0, 1, 0.6, 1, 0.6, 0, 0, 0], [0.1, 0.5, 0.6, 0.5]], 9: [[0.6, 0.5, 0, 0.5, 0, 1, 0.6, 1, 0.6, 0, 0, 0]], 4: [[0.45, 0, 0.45, 1, 0, 0.3, 0.6, 0.3]],
   5: [[0.6, 1, 0, 1, 0, 0.55, 0.6, 0.55, 0.6, 0, 0, 0]], 6: [[0.6, 1, 0, 1, 0, 0, 0.6, 0, 0.6, 0.5, 0, 0.5]], 8: [[0, 0, 0, 1, 0.6, 1, 0.6, 0, 0, 0], [0, 0.5, 0.6, 0.5]], '-': [[0.12, 0.5, 0.48, 0.5]],
 }
 /** A number plate with its outer face at z. The numbers are made up. */
@@ -225,9 +228,9 @@ export function numberPlate(kit: Kit, text: string, [back, front]: [Role, Role],
   return (role: Role, x: number) => put(role, 0.035, 0.11, x, 0, 0, 0)
 }
 
-export interface Wheel { role: Role; tint: number; spokes: number; /** Spokes in pairs: how far each is turned towards its other. */ pair?: number; /** Half width of a spoke at the hub and at the rim. */ wide: [number, number]; /** Width of the polished lip, and how deep the spokes sit. */ lip: number; deep: number }
+export interface Wheel { role: Role; tint: number; spokes: number; /** Spokes in pairs: how far each is turned towards its other. */ pair?: number; /** How far spokes lean over each other, one way and the other, for a wheel laced like a net. */ lace?: number; /** Half width of a spoke at the hub and at the rim. */ wide: [number, number]; /** Width of the polished lip, and how deep the spokes sit. */ lip: number; deep: number }
 /** A wheel round its own middle, with its outer face towards `s`. */
-function buildWheel(s: number, { wheel: R, tyre }: Size, rim: number, { role, tint, spokes, pair = 0, wide, lip, deep }: Wheel) {
+function buildWheel(s: number, { wheel: R, tyre }: Size, rim: number, { role, tint, spokes, pair = 0, lace = 0, wide, lip, deep }: Wheel) {
   const kit = new Kit(), W = tyre / 2
   const ring = (as: Role, points: number[][], shade = 1, id?: number) => kit.add(as, toCreasedNormals(new THREE.LatheGeometry(points.map(([r, x]) => new THREE.Vector2(r, x)), 28), 0.6).rotateZ(-s * Math.PI / 2), { tint: shade, id })
   ring('dark', [[rim, -W], [R - 0.03, -W], [R, -W + 0.02], [R, W - 0.02], [R - 0.03, W], [rim, W - 0.005]], 0.8)
@@ -238,14 +241,14 @@ function buildWheel(s: number, { wheel: R, tyre }: Size, rim: number, { role, ti
   ring(role, [[0.05, face - 0.02], [0.045, face + 0.006], [0.001, face + 0.006]], tint, 0.5)
   ring('dark', [[0.024, face + 0.006], [0.022, face + 0.014], [0.001, face + 0.014]], 2)
   for (let i = 0; i < spokes; i++) kit.add(role, sheet([-1, -0.75, 0.75, 1], [0.03, inner + 0.002], (u, r) => {
-    const a = i * 2 * Math.PI / spokes + (i % 2 ? -pair : pair), k = u * (r < 0.05 ? wide[0] : wide[1]), x = face - (Math.abs(u) > 0.9 ? 0.03 : 0)
+    const a = i * 2 * Math.PI / spokes + (i % 2 ? -1 : 1) * (pair + (r < 0.05 ? -lace : lace)), k = u * (r < 0.05 ? wide[0] : wide[1]), x = face - (Math.abs(u) > 0.9 ? 0.03 : 0)
     return vec(s * x, r * Math.sin(a) + k * Math.cos(a), r * Math.cos(a) - k * Math.sin(a))
   }), { tint, id: 0.5 })
   return kit
 }
 
 /** Puts the body on its wheels. */
-export function assemble(body: Kit & Pick<Body, 'lit' | 'pipes'> & { shape: { size: Size } }, rim: number, style: Wheel, material: (role: Role) => THREE.Material) {
+export function assemble(body: Kit & Pick<Body, 'lit' | 'pipes'> & { shape: { size: Size }; pod?: { kit: Kit; lit: Kit; hinge: THREE.Vector3; turn: number } }, rim: number, style: Wheel, material: (role: Role) => THREE.Material) {
   const { size } = body.shape
   const wheels = [1, -1].flatMap(end => [1, -1].map(s => {
     const wheel = buildWheel(s, size, rim, style).build(material)
@@ -262,5 +265,22 @@ export function assemble(body: Kit & Pick<Body, 'lit' | 'pipes'> & { shape: { si
     cloud.add('metal', ball, { id: 0.5 })
   }
   const puff = cloud.build(material).children[0] as THREE.Mesh
-  return new Car(body.build(material), wheels, lamps, body.pipes, puff, new Marks(material('tarmac')), size)
+  // One metre long, pointing back, with ragged edges and a white hot middle that shows from behind too.
+  const fire = new Kit()
+  for (const [role, long, wide] of [['flame', 0.75, 1], ['lamp', 1, 0.45]] as const) {
+    const cone = new THREE.LatheGeometry([[0.001, -1], [0.2, -0.55], [0.5, -0.2], [0.25, 0.02], [0.001, 0.04]].map(([r, z]) => new THREE.Vector2(r * wide, z * long)), 14).rotateX(Math.PI / 2), { position: p } = cone.attributes
+    for (let i = 0; i < p.count; i++) { const k = 1 + 0.45 * Math.sin(7 * Math.atan2(p.getY(i), p.getX(i))); p.setXY(i, p.getX(i) * k, p.getY(i) * k) }
+    fire.add(role, cone, { id: 0.5 })
+  }
+  const flame = fire.build(material)
+  flame.traverse(o => o.layers.set(1))
+  const whole = body.build(material), { pod } = body, folds = pod && { group: new THREE.Group(), lit: pod.lit.build(material), turn: pod.turn }
+  if (pod && folds) {
+    // Drawn where it lies on the car, but turns round its hinge.
+    const inner = pod.kit.build(material).add(folds.lit)
+    inner.position.copy(pod.hinge).negate()
+    folds.group.add(inner).position.copy(pod.hinge)
+    whole.add(folds.group)
+  }
+  return new Car(whole, wheels, lamps, body.pipes, puff, flame, new Marks(material('tarmac')), size, folds)
 }

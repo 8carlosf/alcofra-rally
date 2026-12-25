@@ -14,6 +14,8 @@ export interface Engine {
   down: number; up: number
   /** How hard it is to spin up, in kg m². */
   heavy: number
+  /** A turbo that comes late: the share of the pull it gives, the speeds where it starts and where it can give all of it, and about how many seconds it takes to get there. */
+  turbo?: { share: number; from: number; full: number; wait: number }
   /** Turns a minute where the red starts on the rev counter. */
   red: number
 }
@@ -24,10 +26,18 @@ export interface Specs {
   front: number
   /** How much better its tyres hold than those of the old cars. */
   grip?: number
+  /** How hard the brakes can press, as a share of the weight on each wheel. The grip of the tyres may allow less, and then `abs` keeps the wheels turning. */
+  brakes: { hold: number; abs?: true }
   /** Turns of the engine for one turn of the wheels, gear by gear. */
   gears: number[]
   /** How many times harder the torque converter of an automatic pulls at a standstill. It fades as the wheels catch up with the engine. */
   converter?: number
+  /** Air drag, for a car that slips through it better than the rest: half the density of air times its drag area, in kg/m. */
+  air?: number
+  /** Share of the pull that goes to the front wheels of a car that drives all four. */
+  fronts?: number
+  /** Help for a very strong car: the share of the grip of its rear tyres that the gas may use, so that they hardly spin. */
+  tame?: number
 }
 /** What the driver does: gas and brake from 0 to 1, steer from -1 (right) to 1 (left). */
 export interface Controls { gas: number; brake: number; steer: number; handbrake: boolean; /** Pressed, the engine turns freely. */ clutch?: boolean }
@@ -45,10 +55,14 @@ const BOUNCE = 0.2, SCRAPE = 0.25
 const HEIGHT = 0.5, AIR = 0.47, ROLLING = 0.014, DRIVE = 0.85
 /** Seconds a change of gear takes, and how hard the wheels are to spin up. */
 const CHANGE = 0.05, WHEELS = 1.8
-/** Seconds before the car may change down again after the driver changed up. */
-const KEEP = 3
+/** Seconds before the car may change down again: after the driver changed up, after it did so by itself, and after it did so with spinning wheels. */
+const KEEP = 3, SETTLE = 1.5, SPUN = 5
+/** Shares of the engine speed where it changes up. The car itself, not just its spinning wheels, must be this fast to change up, and changing down must leave the engine below the other. Without these it goes up and down all the time. */
+const EARNED = 0.5, ROOM = 0.8
 /** With the clutch pressed, how quickly the engine picks up and drops, in radians a second each second. Let go above the speed of the wheels, how quickly it drops and how much harder it pulls meanwhile. */
 const REV = 1500, DUMP = 800, BITE = 1.8
+/** What the driver hears and sees while the clutch slips at a start: shares of `clutch` where the engine begins, and where the wheels have caught up with it. */
+const BEGIN = 0.65, CAUGHT = 1.15
 const REVERSE = 6, STEP = 1 / 240
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b)
 const toward = (x: number, to: number, most: number) => x + clamp(to - x, -most, most)
@@ -75,6 +89,8 @@ export class Drive {
   ahead = 0; left = 0; turn = 0
   /** From 0, and radians a second. */
   gear = 0; engine = 0
+  /** The engine as it is heard and shown: at a start it climbs with the wheels, where `engine` stays at one speed until they have caught up. */
+  heard = 0
   /** Height, rise per metre forwards and to the left, and how far the wheels must move from flat to all touch the ground. */
   y = 0; grade = 0; lean = 0; twist = 0
   /** How loose the ground is under the front and the rear wheels, from 0 to 1. */
@@ -86,7 +102,10 @@ export class Drive {
   /** Speed of the rear tyres where they touch the road. */
   private rear = 0
   private skid: [number, number] = [0, 0]
+  private locks = false
   private changing = 0
+  /** How much of its push the turbo gives, from 0 to 1. */
+  private boost = 0
   private kept = 0
   /** The clutch is pressed, or was let go and still slips. */
   private open = false
@@ -95,7 +114,7 @@ export class Drive {
 
   /** Puts the car somewhere, standing still. */
   put(x: number, z: number, heading: number) {
-    Object.assign(this, { x, z, heading, ahead: 0, left: 0, turn: 0, gear: 0, engine: 0, steer: 0, rear: 0, pull: { ahead: 0, left: 0 }, skid: [0, 0], open: false, kept: 0 })
+    Object.assign(this, { x, z, heading, ahead: 0, left: 0, turn: 0, gear: 0, engine: 0, heard: 0, steer: 0, rear: 0, pull: { ahead: 0, left: 0 }, skid: [0, 0], open: false, kept: 0, boost: 0 })
     this.stand()
   }
 
@@ -155,6 +174,7 @@ export class Drive {
     const back = this.ahead < -0.1
     return {
       speed: this.ahead, rear: this.rear, steer: this.steer, ahead: this.pull.ahead, left: this.pull.left, skid: this.skid, twist: this.twist,
+      press: this.ahead > 0.1 ? controls.brake : back ? controls.gas : 0, chatter: this.locks && !!this.specs.brakes.abs,
       gas: back ? controls.brake : controls.gas, brake: back ? controls.gas > 0 : controls.brake > 0 && this.ahead > 0.1, lights,
     }
   }
@@ -165,26 +185,30 @@ export class Drive {
     const tied = Math.max(Math.abs(this.rear) / radius * ratio, go ? clutch : idle)
     this.open = pressed || (this.open && this.engine !== tied)
     this.engine = pressed ? toward(this.engine, idle + go * (up - idle), REV * STEP) : this.open ? toward(this.engine, tied, DUMP * STEP) : tied
+    const wheels = Math.abs(this.rear) / radius * ratio
+    this.heard = go && !this.open && wheels < clutch * CAUGHT ? clutch * BEGIN + wheels * (1 - BEGIN / CAUGHT) : this.engine
     this.changing -= STEP
     this.kept -= STEP
     if (backwards) this.gear = 0
     else if (this.changing < 0 && !this.open) {
-      const to = this.engine > up && !held && this.gear < gears.length - 1 ? 1 : this.gear > 0 && this.kept <= 0 && (this.engine < down || (go && this.engine <= clutch)) ? -1 : 0
-      if (to) { this.gear += to; this.changing = CHANGE }
+      const to = this.engine > up && !held && Math.abs(this.ahead) / radius * ratio > EARNED * up && this.gear < gears.length - 1 ? 1 : this.gear > 0 && this.kept <= 0 && (this.engine < down || (go && this.engine <= clutch)) && wheels * gears[this.gear - 1] / ratio < ROOM * up ? -1 : 0
+      if (to) { this.gear += to; this.changing = CHANGE; if (to > 0) this.kept = Math.abs(this.rear) > 1.3 * Math.abs(this.ahead) ? SPUN : SETTLE }
     }
     const extra = 1 + (converter - 1) * Math.max(1 - Math.abs(this.rear) / radius * ratio / clutch, 0)
     const pull = extra * (go && this.open && this.engine > tied ? BITE : go * torque(engine, this.engine))
-    const force = this.changing > 0 || pressed ? 0 : pull * share * ratio / radius
+    const { turbo } = engine, push = turbo ? go * clamp((this.engine - turbo.from) / (turbo.full - turbo.from), 0, 1) : 0
+    if (turbo) this.boost += (push - this.boost) * Math.min(STEP / turbo.wait, 1)
+    const force = this.changing > 0 || pressed ? 0 : pull * (turbo ? 1 - turbo.share * (1 - this.boost) : 1) * share * ratio / radius
     return [force, ((pressed ? 0 : heavy) * ratio ** 2 + WHEELS) / radius ** 2]
   }
 
   private step({ gas, brake, steer, handbrake, clutch }: Controls) {
     this.stand()
-    const { mass, size: { wheelbase: L }, front, grip = 1 } = this.specs, u = this.ahead, v = this.left, speed = Math.hypot(u, v)
+    const { mass, size: { wheelbase: L }, front, grip = 1, fronts = 0, tame, air = AIR, brakes } = this.specs, u = this.ahead, v = this.left, speed = Math.hypot(u, v)
     // Distances from the weight to the axles, and the load on each. It moves back under gas and forward under braking.
     const a = L * (1 - front), b = L * front, shift = clamp(mass * this.pull.ahead * HEIGHT / L, -0.4 * mass * G * front, 0.4 * mass * G * front)
     const [looseF, looseR] = this.loose, lost = (wheel: number) => LOOSE * (BITTEN + (1 - BITTEN) * Math.min(Math.abs(wheel) / DIG, 1)), holds = GRIP * grip * (1 - lost(u) * looseF)
-    const gripF = holds * (mass * G * front - shift), gripR = GRIP * grip * (1 - lost(Math.max(Math.abs(u), Math.abs(this.rear))) * looseR) * STEADY * (mass * G * (1 - front) + shift)
+    const gripF = holds * (mass * G * front - shift), holdsR = GRIP * grip * (1 - lost(Math.max(Math.abs(u), Math.abs(this.rear))) * looseR) * STEADY, gripR = holdsR * (mass * G * (1 - front) + shift)
 
     // The front wheels turn quickly, a little further than the grip allows at this speed, and into a slide by themselves.
     const most = Math.min(0.6, Math.atan(L * holds * G / Math.max(u * u, 1)) + EAGER)
@@ -198,8 +222,13 @@ export class Drive {
     const [full, weight] = this.drive(go, backwards, clutch, held), way = Math.sign(u) * Math.min(Math.abs(u) / 0.2, 1)
 
     // Help: on loose ground the gas is fed in, so that wheels that turn slowly do not spin right away.
-    const force = held || handbrake || !looseR ? full : Math.min(full, gripR * (0.9 + Math.abs(this.rear) / DIG) / looseR)
+    const fed = held || handbrake || !looseR ? full : Math.min(full, gripR * (0.9 + Math.abs(this.rear) / DIG) / looseR)
+    // Driven front wheels never spin here. What they can't hold is lost.
+    const pullF = held || handbrake || backwards ? 0 : Math.min(fed * fronts, 0.8 * gripF), rest = fed - (pullF && fed * fronts)
+    const sideways = Math.min(mass * (1 - front) * Math.abs(this.pull.left) / gripR, 0.95), force = held || handbrake || !tame ? rest : Math.min(rest, gripR * tame * Math.sqrt(1 - sideways ** 2))
 
+    // How much of the grip braking may use. ABS gets closer to all of it.
+    const share = brakes.abs ? 0.96 : 0.9
     // Rear tyres: one grip for driving, braking and holding the car sideways, shared out by which way they slip.
     const pace = Math.max(Math.abs(u), Math.abs(this.rear), 3), slipR = Math.atan2(v - b * this.turn, Math.abs(u))
     if (handbrake && !held) this.rear = 0
@@ -207,15 +236,17 @@ export class Drive {
     const alongR = gripR * tyre(slip) * along / slip, pushR = -gripR * tyre(slip) * slipR / slip
     if (!handbrake || held) {
       const spin = Math.sign(this.rear) * Math.min(Math.abs(this.rear) / 0.2, 1)
-      const drag = spin * (stop * 0.85 * gripR + (go ? 0 : 0.03 * mass * G))
+      const drag = spin * (Math.min(stop * brakes.hold / holdsR, share - 0.05) * gripR + (go ? 0 : 0.03 * mass * G))
       const engine = backwards ? (u > -REVERSE ? -force : 0) : force
       // Divided by how stiff the tyre is as well, or it would shake at low speed.
       this.rear += (engine - drag - alongR) * STEP / (weight + STEP * (13 * gripR / pace + (stop ? 5 * gripR : 0.15 * mass * G)))
     }
 
-    const brakeF = -way * stop * 0.9 * gripF, slipF = Math.atan2(v + a * this.turn, Math.abs(u)) - this.steer * Math.sign(u)
-    const pushF = -gripF * Math.sqrt(1 - (brakeF / gripF) ** 2) * tyre(slipF)
-    const onward = held ? 0 : (brakeF + alongR - pushF * Math.sin(this.steer) - AIR * u * Math.abs(u) - way * (ROLLING + SOFT * (looseF + looseR) / 2) * mass * G) / mass
+    // Brakes that press harder than the tyres hold drag the front ones along, unless ABS lets go in time.
+    const locks = stop > 0 && speed > 2 && stop * brakes.hold > share * holds
+    const brakeF = -way * Math.min(stop * brakes.hold / holds, share) * gripF, slipF = Math.atan2(v + a * this.turn, Math.abs(u)) - this.steer * Math.sign(u)
+    const pushF = -gripF * Math.sqrt(1 - ((brakeF + pullF) / gripF) ** 2) * tyre(slipF)
+    const onward = held ? 0 : (brakeF + pullF + alongR - pushF * Math.sin(this.steer) - air * u * Math.abs(u) - way * (ROLLING + SOFT * (looseF + looseR) / 2) * mass * G) / mass
     const across = (pushF * Math.cos(this.steer) + pushR) / mass
     // Help: the turn is drawn gently towards the one the driver asked for, and past 35 degrees of slide the nose is pulled back.
     const asked = clamp(u * Math.tan(steer * most) / L, -holds * G / Math.max(speed, 1), holds * G / Math.max(speed, 1))
@@ -233,7 +264,8 @@ export class Drive {
     if (held) this.ahead = this.left = this.turn = 0
 
     const mark = (s: number, moving: number) => moving > 1 ? clamp((s - FULL) / 0.3, 0, 1) : 0
-    this.skid = [mark(Math.abs(slipF) * free, speed), mark(Math.hypot(along, slipR * free), Math.max(speed, Math.abs(this.rear)))]
+    this.locks = locks
+    this.skid = [Math.max(mark(Math.abs(slipF) * free, speed), locks && !brakes.abs ? 0.4 : 0), mark(Math.hypot(along, slipR * free), Math.max(speed, Math.abs(this.rear)))]
     this.pull.ahead += (onward - this.pull.ahead) * STEP * 12
     this.pull.left += ((free ? across : this.ahead * follow) - this.pull.left) * STEP * 12
     this.heading += this.turn * STEP

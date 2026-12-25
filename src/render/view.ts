@@ -120,7 +120,8 @@ export class View {
   }
 
   private resize() {
-    const { clientWidth: w, clientHeight: h } = this.canvas, px = Math.min(devicePixelRatio, 2) * this.detail.share
+    // More than 1.75 dots a point looks the same, and costs a fifth of the frames.
+    const { clientWidth: w, clientHeight: h } = this.canvas, px = Math.min(devicePixelRatio, 1.75) * this.detail.share
     this.renderer.setPixelRatio(px)
     this.renderer.setSize(w, h, false)
     const W = Math.floor(w * px), H = Math.floor(h * px)

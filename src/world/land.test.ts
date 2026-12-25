@@ -69,7 +69,8 @@ describe('the ground under the wheels', () => {
     // Both ways, so that a slope does not count.
     const roll = (u: number) => [0, Math.PI].reduce((sum, turn) => { const car = put(flat, { u, turn, kmh: 40 }, bare); run(car, 1); return sum + car.ahead / 2 }, 0)
     const verge = road.at(flat).width / 2 + 2.5
-    expect(stop(verge)).toBeGreaterThan(stop(0) * 1.2)
+    // On tarmac its old brakes give out before its tyres do, so the difference is small.
+    expect(stop(verge)).toBeGreaterThan(stop(0) * 1.1)
     expect(roll(verge)).toBeLessThan(roll(0) - 0.4)
     const p = road.beside(flat, verge)
     land.s = flat

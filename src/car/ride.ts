@@ -4,6 +4,7 @@ import type { Land } from '../world/land'
 import type { Car, Moves } from './car'
 import type { Choice } from './cars'
 import { Drive, type Controls } from './drive'
+import { Pops } from './pops'
 
 /** The cameras to choose from: angle of view, metres behind the car and above it, and the point it looks at, ahead of the car and up. */
 export const CAMERAS = [
@@ -29,6 +30,7 @@ export class Ride {
   readonly car: Car
   /** Turns of the engine a minute, as the needle and the ear follow them. */
   revs: number
+  private pops: Pops
   done = false
   lights = false
   moves!: Moves
@@ -47,6 +49,8 @@ export class Ride {
     this.drive = new Drive(choice.specs, land)
     this.revs = choice.specs.engine.idle * 30 / Math.PI
     this.car = choice.build(view.material.bind(view))
+    this.car.flame = choice.voice.fuel?.flame ?? 0
+    this.pops = new Pops(choice.voice.fuel, choice.specs.engine.red)
     this.car.group.rotation.order = 'YXZ'
     view.scene.add(this.car.group, this.car.trail)
     if (land.route) this.put(START)
@@ -75,7 +79,8 @@ export class Ride {
     else if (this.done && drive.ahead > -0.5) controls = { ...controls, gas: 0, brake: 0, handbrake: true }
     this.moves = drive.update(dt, controls, this.lights)
     if (land.strayed(drive.x, drive.z, AWAY)) return this.put()
-    this.revs += (drive.engine * 30 / Math.PI - this.revs) * Math.min(1, dt * 16)
+    this.revs += (drive.heard * 30 / Math.PI - this.revs) * Math.min(1, dt * 16)
+    this.moves.bang = this.pops.update(dt, this.moves.gas, this.revs, drive.gear)
     car.group.position.set(drive.x, drive.y, drive.z)
     car.group.rotation.set(-Math.atan(drive.grade), drive.heading, Math.atan(drive.lean))
     car.update(dt, this.moves)

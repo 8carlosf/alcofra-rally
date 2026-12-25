@@ -1,11 +1,20 @@
 import * as THREE from 'three'
 import { expect, it } from 'vitest'
 import { ALPINE, buildAlpine } from './alpine'
+import { AUDI, buildAudi } from './audi'
+import { BMW, buildBmw } from './bmw'
 import { buildElCamino, ELCAMINO } from './elcamino'
+import { buildF40, F40 } from './f40'
 import { buildMazda, MAZDA } from './mazda'
+import { buildMcLaren, MCLAREN } from './mclaren'
+import { buildMiata, MIATA } from './miata'
+import { buildMiura, MIURA } from './miura'
+import { buildMustang, MUSTANG } from './mustang'
+import { buildPorsche, PORSCHE } from './porsche'
 import { buildStarlet, STARLET } from './starlet'
 
-it.each([['Starlet', buildStarlet, STARLET], ['Mazda', buildMazda, MAZDA], ['El Camino', buildElCamino, ELCAMINO], ['Alpine', buildAlpine, ALPINE]] as const)('the %s is as big as the real one and stands on its wheels', (_, build, size) => {
+it.each([['Starlet', buildStarlet, STARLET], ['Mazda', buildMazda, MAZDA], ['El Camino', buildElCamino, ELCAMINO], ['Alpine', buildAlpine, ALPINE], ['Porsche', buildPorsche, PORSCHE], ['Miura', buildMiura, MIURA], ['Miata', buildMiata, MIATA],
+  ['Mustang', buildMustang, MUSTANG], ['M3', buildBmw, BMW], ['R8', buildAudi, AUDI], ['F40', buildF40, F40], ['McLaren', buildMcLaren, MCLAREN]] as const)('the %s is as big as the real one and stands on its wheels', (_, build, size) => {
   const { group, wheels } = build(() => new THREE.MeshBasicMaterial()), all = new THREE.Box3(), body = new THREE.Box3(), p = new THREE.Vector3()
   group.updateMatrixWorld(true)
   group.traverse(o => {
@@ -48,4 +57,17 @@ it('leans on its springs, rolls its wheels, brakes with lights and blows smoke',
   car.update(0.01, { ...still, rear: 0 })
   expect(Math.cos(car.wheels[0].rotation.x - before[0])).toBeCloseTo(Math.cos(0.1 / STARLET.wheel))
   expect(car.wheels[2].rotation.x).toBe(before[2])
+})
+
+it.each([['Miura', buildMiura], ['Miata', buildMiata], ['F40', buildF40]] as const)('the lamps of the %s come up with the lights and go down again', (_, build) => {
+  const car = build(() => new THREE.MeshBasicMaterial()), { group, lit, turn } = car['folds']!
+  const run = (seconds: number, lights: boolean) => { for (let t = 0; t < seconds; t += 0.05) car.update(0.05, { speed: 0, steer: 0, ahead: 0, left: 0, gas: 0, brake: false, lights }); return group.rotation.x / turn }
+  expect(run(0.1, false)).toBeCloseTo(0)
+  const half = run(0.3, true)
+  expect(half).toBeGreaterThan(0.1)
+  expect(half).toBeLessThan(0.9)
+  expect(run(1, true)).toBeCloseTo(1)
+  expect(lit.visible).toBe(true)
+  expect(run(1, false)).toBeCloseTo(0)
+  expect(lit.visible).toBe(false)
 })

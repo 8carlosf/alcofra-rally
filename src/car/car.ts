@@ -17,6 +17,10 @@ export interface Moves {
   /** How much the front and the rear tyres slide or spin, from 0 to 1. */
   skid?: [front: number, rear: number]
   brake: boolean; lights: boolean
+  /** How hard the brakes are pressed, from 0 to 1, and whether ABS is at work. */
+  press?: number; chatter?: boolean
+  /** How strong a bang starts in the exhaust now, from 0 to 1. */
+  bang?: number
   /** How far the wheels move up and down from the plane of the car to reach uneven ground. */
   twist?: number
 }
@@ -27,6 +31,10 @@ const PITCH = 0.0065, ROLL = 0.006, MOST = 10, SPRING = 9, DAMPING = 0.4
 /** Height the body leans about. */
 const PIVOT = 0.3
 const PUFFS = 48
+/** Seconds that folding headlamps take to come up. */
+const RISE = 0.7
+/** Seconds that a flame lasts. */
+const BURN = 0.13
 
 /** A car that can be put on the road: `group` is the car, and `trail` (smoke and tyre marks) goes into the scene beside it, to stay behind. */
 export class Car {
@@ -36,23 +44,33 @@ export class Car {
   private swing = { x: 0, z: 0 }
   private puffs: { mesh: THREE.Mesh; going: THREE.Vector3; age: number; life: number; size: number }[]
   private due = 0
+  private flames: THREE.Object3D[]
+  private burn = 0
+  /** How long its flames are, in metres. */
+  flame = 0
+  /** How far folding headlamps are up, from 0 to 1. */
+  private up = 0
   /** Where the light of the left headlight comes from, on the body. */
   readonly lamp: THREE.Vector3
 
   /** The wheels are front left, front right, rear left, rear right. The pipes are where the exhaust ends, on the body. */
-  constructor(readonly body: THREE.Group, readonly wheels: THREE.Group[], readonly lamps: Record<Lamp, THREE.Object3D>, private pipes: THREE.Vector3[], puff: THREE.Mesh, private marks: Marks, private size: Size) {
+  constructor(readonly body: THREE.Group, readonly wheels: THREE.Group[], readonly lamps: Record<Lamp, THREE.Object3D>, private pipes: THREE.Vector3[], puff: THREE.Mesh, flame: THREE.Object3D, private marks: Marks, private size: Size, private folds?: { group: THREE.Group; lit: THREE.Object3D; turn: number }) {
     this.group.add(body, ...wheels)
-    const { min, max } = new THREE.Box3().setFromObject(lamps.head)
+    const up = folds?.lit
+    if (up) folds.group.rotation.x = folds.turn
+    const { min, max } = new THREE.Box3().setFromObject(up ?? lamps.head)
+    if (up) { folds.group.rotation.x = 0; up.visible = false }
     this.lamp = vec(max.x - 0.08, (min.y + max.y) / 2, max.z)
     for (const lamp of Object.values(lamps)) { lamp.visible = false; body.add(lamp) }
     this.puffs = Array.from({ length: PUFFS }, () => ({ mesh: puff.clone(), going: vec(0, 0, 0), age: 1, life: 1, size: 0 }))
+    this.flames = pipes.map(at => { const one = flame.clone(); one.position.copy(at); return one })
     // Layer 1 casts no shadow.
     for (const { mesh } of this.puffs) { mesh.visible = false; mesh.layers.set(1); this.trail.add(mesh) }
     this.trail.add(marks.mesh)
   }
 
   /** Call after `group` has been put in its new place. */
-  update(dt: number, { speed, rear = speed, steer, ahead, left, gas, skid = [0, 0], brake, lights, twist = 0 }: Moves) {
+  update(dt: number, { speed, rear = speed, steer, ahead, left, gas, skid = [0, 0], brake, lights, twist = 0, bang = 0 }: Moves) {
     dt = Math.min(dt, 0.05)
     // The body squats, dives and leans out of the bend on its springs. The wheels stay on the ground.
     const { lean, swing, body, size: { lean: share = 1 } } = this, most = (a: number) => THREE.MathUtils.clamp(a, -MOST, MOST)
@@ -69,9 +87,15 @@ export class Car {
       wheel.position.y = this.size.wheel + (i === 0 || i === 3 ? twist : -twist)
     })
     this.lamps.head.visible = this.lamps.tail.visible = lights
+    if (this.folds) {
+      this.up = THREE.MathUtils.clamp(this.up + (lights ? dt : -dt) / RISE, 0, 1)
+      this.folds.group.rotation.x = this.folds.turn * THREE.MathUtils.smoothstep(this.up, 0, 1)
+      this.folds.lit.visible = lights
+    }
     this.lamps.brake.visible = brake
     this.lamps.reverse.visible = speed < -0.1
     this.blow(dt, speed, gas)
+    this.spit(dt, bang)
     this.slide(dt, skid)
   }
 
@@ -85,6 +109,17 @@ export class Car {
       this.marks.draw(i, slides > 0.05, at, half)
       if (Math.random() < slides * 14 * dt) this.puff(at.setY(at.y + 0.1), vec(Math.random() - 0.5, 0.5, Math.random() - 0.5), 0.9, 0.22 + 0.15 * slides)
     })
+  }
+
+  /** Flames out of the exhaust: there at once, and gone as soon. Only a strong bang gets that far. */
+  private spit(dt: number, bang: number) {
+    this.burn -= dt
+    if (this.flame && bang > 0.35) {
+      this.burn = BURN
+      for (const f of this.flames) { const long = this.flame * bang * (0.7 + 0.6 * Math.random()); f.scale.set(0.36 * long + 0.05, 0.36 * long + 0.05, long); f.rotation.z = Math.random() * 6 }
+    }
+    // Not part of the car while there are none, or they would count for its size.
+    for (const f of this.flames) if (this.burn <= 0) f.removeFromParent(); else if (!f.parent) this.body.add(f)
   }
 
   private blow(dt: number, speed: number, gas: number) {

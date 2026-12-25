@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import type { Role } from '../render/looks'
 import { vec } from '../world/kit'
-import { assemble, numberPlate, sheet, steps, STROKES, type Size } from './body'
+import { assemble, numberPlate, sheet, steps, type Size } from './body'
 import type { Specs } from './drive'
-import { cut, loft, outline, Shell, type Area, type Skin } from './shell'
+import { cut, loft, outline, Shell, type Area } from './shell'
 
 /** Alpine A110 of 2017, on 18-inch wheels. Where the numbers come from is in docs/car-notes.md. */
 export const ALPINE: Size = { length: 4.18, width: 1.798, height: 1.252, wheelbase: 2.42, front: 1.555, rear: 1.55, wheel: 0.323, tyre: 0.22, lean: 0.3 }
@@ -12,7 +12,7 @@ export const ALPINE: Size = { length: 4.18, width: 1.798, height: 1.252, wheelba
  * enough, so it is not tuned. Seven gears; which of its two axle ratios belongs to which gear is worked out, not read.
  */
 export const ALPINE_SPECS: Specs = {
-  size: ALPINE, mass: 1178, front: 0.44, grip: 1.1, gears: [15.31, 10.03, 6.42, 4.9, 3.92, 3.19, 2.68],
+  size: ALPINE, mass: 1178, front: 0.44, grip: 1.1, brakes: { hold: 1.31, abs: true }, gears: [15.31, 10.03, 6.42, 4.9, 3.92, 3.19, 2.68],
   engine: { power: 185000, tuned: 1, idle: 84, clutch: 210, best: 400, wide: 477, peak: 628, down: 290, up: 680, heavy: 0.06, red: 6650 },
 }
 
@@ -84,20 +84,6 @@ export function buildAlpine(material: (role: Role) => THREE.Material) {
   shell.patch('dark', cabin, [behind(-1.4)], 0.009)
   for (const z of [-1.44, -1.49, -1.54]) shell.patch('slate', cabin, [c => 0.58 - c[0], c => c[2] - z - 0.2 * c[0] ** 2, c => z + 0.014 + 0.2 * c[0] ** 2 - c[2]], 0.013, 1.1)
 
-  /** Where the skin is at a place seen from the front (1) or the back (-1). */
-  const on = (skin: Skin, end: number, x: number, y: number) => {
-    let far = -Infinity
-    for (let i = 0; i < skin.length; i += 3) {
-      const [[ax, ay, az], [bx, by, bz], [cx, cy, cz]] = [skin[i], skin[i + 1], skin[i + 2]], d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
-      const p = ((by - cy) * (Math.abs(x) - cx) + (cx - bx) * (y - cy)) / d, q = ((cy - ay) * (Math.abs(x) - cx) + (ax - cx) * (y - cy)) / d
-      if (p >= -0.01 && q >= -0.01 && p + q <= 1.01) far = Math.max(far, end * (p * az + q * bz + (1 - p - q) * cz))
-    }
-    return vec(x, y, end * (far + 0.004))
-  }
-  const name = (skin: Skin, end: number, up: number, wide: number, high: number) => [...'ALPINE'].forEach((letter, i) => STROKES[letter].forEach(points => {
-    const at = (k: number) => on(skin, end, end * ((i - 2.5) * wide / 5 + (points[k] - 0.3) * high * 1.1), up + (points[k + 1] - 0.5) * high)
-    for (let k = 0; k + 3 < points.length; k += 2) shell.pole('metal', at(k), at(k + 2), 0.0035, 0.0035, { id: 0.5 })
-  }))
   const strip = (ax: number, ay: number, bx: number, by: number, half: number): Area => c => half - Math.abs((c[0] - ax) * (by - ay) - (c[1] - ay) * (bx - ax)) / Math.hypot(bx - ax, by - ay)
 
   // Front: a mouth that is widest at the bottom, two slanting lamps, two round ones and an opening at each corner.
@@ -106,7 +92,7 @@ export function buildAlpine(material: (role: Role) => THREE.Material) {
   shell.patch('dark', front, [mouth], 0.006, 0.7)
   for (const y of [0.275, 0.313, 0.351]) shell.patch('metal', front, [inside(mouth, 0.012), above(y), under(y + 0.007)], 0.011, 0.7)
   shell.patch('dark', front, [under(0.19)], 0.004, 0.8)
-  name(front, 1, 0.452, 0.42, 0.036)
+  shell.write('metal', 'ALPINE', front, 1, 0.452, 0.42, 0.036, 0.0035)
   const lamp = outline('end', [[0.515, 0.565], [0.63, 0.538], [0.75, 0.58], [0.82, 0.665], [0.797, 0.735], [0.69, 0.728], [0.58, 0.665]])
   const lens = (role: Role, r: number, out: number, tint: number, to = shell.lit.head as Shell['lit']['head'] | Shell) => {
     shell.patch(role, front, [lamp, round(0.69, 0.643, r)], out, tint, to)
@@ -135,7 +121,7 @@ export function buildAlpine(material: (role: Role) => THREE.Material) {
   shell.patch('accent', back, [inside(tail, 0.014)], 0.007, 0.5)
   for (const [kit, out, tint] of [[shell, 0.01, 1], [shell.lit.tail, 0.013, 0.4], [shell.lit.brake, 0.016, 4]] as const)
     [strip(0.42, 0.79, 0.84, 0.705, 0.012), strip(0.5, 0.72, 0.84, 0.79, 0.012)].forEach((bar, i) => shell.patch(kit === shell ? 'accent' : 'glow', back, [inside(tail, 0.014), bar], out + 0.001 * i, tint, kit))
-  name(back, -1, 0.755, 0.42, 0.036)
+  shell.write('metal', 'ALPINE', back, -1, 0.755, 0.42, 0.036, 0.0035)
   const hexagon = (y: number, w: number, h: number, slant: number) => outline('end', [[w, 0], [w, 0], [w - slant, h], [w - slant, h], [slant - w, h], [slant - w, h], [-w, 0], [-w, 0], [slant - w, -h], [slant - w, -h], [w - slant, -h], [w - slant, -h]].map(([x, v]) => [x, y + v]))
   numberPlate(shell, 'A110-M5P', ['line', 'dark'], 0.61, reach(-1, 0.61) - 0.012)
   const diffuser = outline('end', [[-0.78, 0.1], [0.78, 0.1], [0.78, 0.1], [0.74, 0.3], [0.6, 0.375], [0.6, 0.375], [0.3, 0.385], [0, 0.385], [-0.3, 0.385]])

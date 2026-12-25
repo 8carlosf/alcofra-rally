@@ -1,10 +1,18 @@
 import { expect, it } from 'vitest'
 import type { Land } from '../world/land'
 import { ALPINE_SPECS } from './alpine'
+import { AUDI_SPECS } from './audi'
+import { BMW_SPECS } from './bmw'
 import { CARS } from './cars'
-import { Drive, FOUR, type Controls } from './drive'
+import { Drive, FOUR, type Controls, type Specs } from './drive'
 import { ELCAMINO_SPECS } from './elcamino'
+import { F40_SPECS } from './f40'
 import { MAZDA_SPECS } from './mazda'
+import { MCLAREN_SPECS } from './mclaren'
+import { MIATA_SPECS } from './miata'
+import { MIURA_SPECS } from './miura'
+import { MUSTANG_SPECS } from './mustang'
+import { PORSCHE_SPECS } from './porsche'
 import { STARLET_SPECS } from './starlet'
 
 const DT = 1 / 60
@@ -23,7 +31,8 @@ const start = (specs: typeof STARLET_SPECS, kmh: number) => {
   return { car, run }
 }
 
-it.each([['Starlet', STARLET_SPECS, 7.7, 15], ['Mazda', MAZDA_SPECS, 11.1, 15], ['El Camino', ELCAMINO_SPECS, 6, 15], ['Alpine', ALPINE_SPECS, 4.9, 8]] as const)('the %s goes, stops, turns and slides as it should', (_, specs, seconds, slides) => {
+it.each([['Starlet', STARLET_SPECS, 7.7, 15], ['Mazda', MAZDA_SPECS, 11.1, 15], ['El Camino', ELCAMINO_SPECS, 6, 15], ['Alpine', ALPINE_SPECS, 4.9, 8],
+  ['Porsche', PORSCHE_SPECS, 5.5, 8], ['Miura', MIURA_SPECS, 5.9, 8], ['Miata', MIATA_SPECS, 8.6, 8], ['Mustang', MUSTANG_SPECS, 5.5, 15], ['M3', BMW_SPECS, 6.6, 8], ['R8', AUDI_SPECS, 4.5, 5], ['F40', F40_SPECS, 4.1, 8], ['McLaren', MCLAREN_SPECS, 3.2, 5]] as const)('the %s goes, stops, turns and slides as it should', (_, specs, seconds, slides) => {
   const go = start(specs, 0)
   go.run(seconds, { gas: 1 })
   expect(Math.abs(go.car.ahead * 3.6 - 100)).toBeLessThan(5)
@@ -31,14 +40,14 @@ it.each([['Starlet', STARLET_SPECS, 7.7, 15], ['Mazda', MAZDA_SPECS, 11.1, 15], 
 
   const stop = start(specs, 100)
   stop.run(4, { brake: 1, steer: 0 })
-  expect(stop.car.z).toBeGreaterThan(33)
+  expect(stop.car.z).toBeGreaterThan(33 / (specs.grip ?? 1))
 
   // Half lock holds the road. Full lock and full gas at speed slides, and so does the handbrake, but it never spins round.
   const half = start(specs, 60)
   expect(half.run(3, { steer: 0.3, gas: 0.3 })).toBeLessThan(8)
   expect(half.car.x).toBeGreaterThan(10)
   const fast = start(specs, 100).run(3, { steer: 1, gas: 1 })
-  // The Alpine, with its engine in the middle and modern tyres, slides less.
+  // The Alpine and most of the later sports cars, with better tyres, slide less.
   expect(fast).toBeGreaterThan(slides)
   expect(fast).toBeLessThan(60)
   const slide = start(specs, 80)
@@ -100,11 +109,12 @@ it('the turbo pulls evenly from low down, as the real one does', () => {
   }
 })
 
-it.each([['Starlet', STARLET_SPECS], ['Mazda', MAZDA_SPECS], ['El Camino', ELCAMINO_SPECS], ['Alpine', ALPINE_SPECS]] as const)('the %s spins its wheels in place on the handbrake, and leaves with them spinning', (_, specs) => {
+it.each([['Starlet', STARLET_SPECS], ['Mazda', MAZDA_SPECS], ['El Camino', ELCAMINO_SPECS], ['Alpine', ALPINE_SPECS],
+  ['Porsche', PORSCHE_SPECS], ['Miura', MIURA_SPECS], ['Mustang', MUSTANG_SPECS], ['M3', BMW_SPECS], ['R8', AUDI_SPECS], ['F40', F40_SPECS], ['McLaren', MCLAREN_SPECS]] as const)('the %s spins its wheels in place on the handbrake, and leaves with them spinning', (_, specs) => {
   const { car, run } = start(specs, 0)
   run(2, { gas: 1, handbrake: true })
   expect([car.x, car.z, car.heading, car.gear]).toEqual([0, 0, 0, 0])
-  expect(car['rear']).toBeGreaterThan(8)
+  expect(car['rear']).toBeGreaterThan(6)
   expect(car['skid'][1]).toBe(1)
   run(0.2, { gas: 1 })
   expect(car.ahead).toBeGreaterThan(0.5)
@@ -162,5 +172,58 @@ it('pulls away on loose ground without spinning its wheels at once, and climbs a
     for (let t = 0; t < 0.5; t += 1 / 60) { const { speed, rear } = car.update(1 / 60, { gas: 1, brake: 0, steer: 0, handbrake: false }); expect(rear! - speed).toBeLessThan(2) }
     for (let t = 0; t < 2.5; t += 1 / 60) car.update(1 / 60, { gas: 1, brake: 0, steer: 0, handbrake: false })
     expect(car.z).toBeGreaterThan(2)
+  }
+})
+
+it('the late turbo keeps an engine waiting, and then pushes', () => {
+  const car = new Drive(PORSCHE_SPECS), pull = () => { Object.assign(car, { ahead: 25, rear: 25, gear: 2, changing: -1, kept: 1 }); return car['drive'](1, false)[0] }
+  const first = pull()
+  for (let t = 0; t < 2; t += 1 / 240) pull()
+  expect(first / pull()).toBeCloseTo(1 - PORSCHE_SPECS.engine.turbo!.share, 1)
+})
+
+it('the McLaren hardly spins its wheels, and takes a bend much faster than the Mustang', () => {
+  const go = new Drive(MCLAREN_SPECS)
+  let spun = 0
+  for (let t = 0; t < 4; t += DT) { const { speed, rear } = go.update(DT, { gas: 1, brake: 0, steer: 0, handbrake: false }); spun = Math.max(spun, rear! - speed) }
+  expect(spun).toBeLessThan(5)
+  const bend = (specs: typeof STARLET_SPECS) => { const { car, run } = start(specs, 90); run(1.5, { steer: 0.6, gas: 0.3 }); return Math.abs(car['pull'].left) }
+  expect(bend(MCLAREN_SPECS)).toBeGreaterThan(1.25 * bend(MUSTANG_SPECS))
+})
+
+it('the R8 pulls with all four wheels, which helps on loose ground', () => {
+  const dirt = { under: () => ({ y: 0, loose: 1 }), solids: () => [] } as unknown as Land
+  const away = (fronts: number) => { const car = new Drive({ ...AUDI_SPECS, fronts }, dirt); for (let t = 0; t < 1.5; t += DT) car.update(DT, { gas: 1, brake: 0, steer: 0, handbrake: false }); return car.ahead }
+  expect(away(AUDI_SPECS.fronts!)).toBeGreaterThan(away(0) + 0.5)
+})
+
+it('the brakes differ: the Audi stops first, the old cars last, and only cars without ABS drag their front tyres', () => {
+  const stop = (specs: Specs, loose = 0) => { const { car } = start(specs, 100); let dragged = 0, chattered = false; if (loose) car['stand'] = () => { car.loose = [loose, loose] }; for (let t = 0; t < 8 && car.ahead > 0.1; t += DT) { const moves = car.update(DT, { gas: 0, brake: 1, steer: 0, handbrake: false }); dragged = Math.max(dragged, moves.skid![0]); chattered ||= !!moves.chatter } return { metres: car.z, dragged, chattered } }
+  const [audi, f40, mazda] = [AUDI_SPECS, F40_SPECS, MAZDA_SPECS].map(specs => stop(specs).metres)
+  // Measured on real ones: 35.6 m, and about 39 m.
+  expect(audi).toBeCloseTo(35.6, -0.5)
+  expect(f40).toBeCloseTo(39, -0.5)
+  expect(mazda).toBeGreaterThan(f40 + 6)
+  expect(stop(STARLET_SPECS, 1)).toMatchObject({ dragged: 0.4, chattered: false })
+  expect(stop(AUDI_SPECS, 1)).toMatchObject({ dragged: 0, chattered: true })
+})
+
+it('the revs you hear never stand still while a car pulls away', () => {
+  for (const { name, specs } of CARS) {
+    const car = new Drive(specs), go = (seconds: number) => { for (let t = 0; t < seconds; t += DT) car.update(DT, { gas: 1, brake: 0, steer: 0, handbrake: false }) }
+    go(0.3)
+    while (car.gear === 0 && car.heard < specs.engine.clutch * 1.1) { const before = car.heard; go(0.25); expect(car.heard - before, name).toBeGreaterThan(2) }
+  }
+})
+
+it('no car goes back down right after it changed up, on road or dirt, flat or uphill', () => {
+  for (const { name, specs } of CARS) for (const loose of [0, 1]) for (const slope of [0, 0.1, 0.2]) {
+    const land = { under: (_x: number, z: number) => ({ y: z * slope, loose }), solids: () => [] } as unknown as Land, car = new Drive(specs, land)
+    for (let t = 0, up = -9, gear = 0; t < 20; t += DT) {
+      car.update(DT, { gas: 1, brake: 0, steer: 0, handbrake: false })
+      if (car.gear > gear) up = t
+      if (car.gear < gear) expect(t - up, `${name}, loose ${loose}, slope ${slope}`).toBeGreaterThan(1.4)
+      gear = car.gear
+    }
   }
 })

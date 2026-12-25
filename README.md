@@ -1,6 +1,6 @@
 # Alcofra Rally
 
-The mountain roads round Alcofra in Portugal, drawn from open map data. There are four tracks of 8.5 to 10.7 km, and open roads: all 61 km of them, without a start or a finish. Pick one of four cars, two small ones from the seventies, a big V8 or a modern sports car, and drive it. It is a demo: no timer, no opponents and no damage.
+The mountain roads round Alcofra in Portugal, drawn from open map data. There are four tracks of 8.5 to 10.7 km, and open roads: all 61 km of them, without a start or a finish. Pick one of nine cars, from small ones of the seventies to a Ferrari F40, and drive it. It is a demo: no timer, no opponents and no damage.
 
 ![The El Camino at dusk among the trees and rocks, 8.3 km into the first track](docs/road.jpg)
 
