@@ -87,5 +87,5 @@
       </div>
     </div>
   </div>
-  <p class="mx-auto mt-3 w-fit rounded bg-ink/60 px-1 text-center text-[9px] text-white">Map © <a class="underline" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. Photos, land cover, contours: DGT, CC BY 4.0. Contains modified Copernicus data.</p>
+  <p class="mx-auto mt-3 w-fit rounded bg-ink/60 px-1 text-center text-[9px] text-white">Map © <a class="underline" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. More buildings: Microsoft, ODbL. Photos, land cover, contours: DGT, CC BY 4.0. Heights: GEDTM30 by OpenLandMap, CC BY 4.0, with modified Copernicus data.</p>
 </main>

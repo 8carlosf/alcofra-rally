@@ -16,10 +16,11 @@ Fix causes, not places. One wall in the wrong spot was a rule that made all wall
 | --- | --- | --- |
 | Which roads, how they join | OpenStreetMap | Good. Bends have few points, so sharp corners need rounding |
 | Exact line and width of the road | Aerial photo 2025, 25 cm (DGT) | Good in the open. Under trees and between houses the map line is used instead |
-| Height | Contours 1:50,000 (DGT) and Copernicus 30 m | The weak spot: 2.5 to 4 m off. The 30 m heights include tree tops |
+| Height | Contours and spot heights 1:50,000 (DGT), and between them the bare ground of GEDTM30, 30 m | The weak spot: 2 to 4 m off. `tools/hills.py` joins them; run by itself it measures how far off they are |
 | Woods, fields, villages | Land cover 2025 (DGT) | Good for areas, not for single trees |
-| Houses | Colour of the roofs in the photo, then OpenStreetMap, then `tools/seen_houses.py` | Orange roofs good, grey ones often missed |
-| Walls, hedges, poles, paint, floors | Notes from Street View, at most 200 m apart | Right at the note, a guess between notes |
+| Houses | Colour of the roofs in the photo, then OpenStreetMap, then Microsoft's outlines, then `tools/seen_houses.py` | Good. Compared with the photo in 8 villages |
+| Motorway | OpenStreetMap line and lanes, `tools/motorway.py` | Line good, height worked out from the roads that cross it |
+| Walls, hedges, poles, paint, floors, trees or field | Notes from Street View, at most 200 m apart | Right at the note, a guess between notes |
 | Rivers | OpenStreetMap lines, and outlines where there are any | Real width only with an outline |
 | Landmarks | Outline from OpenStreetMap or the photo, model drawn by hand | Place good, heights by eye |
 
@@ -41,13 +42,14 @@ The steps in order are `get`, `survey`, `roads`, `cover`, `houses`, `bake` and `
 
 These are fixed for today's area, so check them first:
 
-- `tools/get.py`: the file name of the Copernicus heights covers one square degree (40 to 41 north, 8 to 9 west), and the box for wind turbines is written out.
-- `tools/bake.py`: the part of that file that is read, and `PLACES`, the names shown on the map.
+- `tools/get.py`: the piece that is cut out of the world's heights, the file of Microsoft's buildings (one map square) and the box for wind turbines are written out.
+- `tools/hills.py`: `OFF`, how far the 30 m heights are out of place. It was found by comparing with the contours here.
+- `tools/bake.py`: `PLACES`, the names shown on the map.
 - `tools/cover.py`: the size of the land cover grid.
 - `.cache/area` keeps the old box. Move it away after changing `box`, or the new part stays empty.
 - Road `r00` sets the middle of the map. Do not change it, or all hand-placed things move.
 - A track loads the squares within 300 m of its route, and the car goes back to the road at 250 m. Driving freely loads every square at once, so much more map needs loading around the car instead.
-- `public/data` is about 50 MB now, 14 MB to download, and grows with the area. `tools/pack.py` packs it and `src/world/pack.ts` unpacks it, so change them together.
+- `public/data` is about 50 MB now, 15 MB to download, and grows with the area. `tools/pack.py` packs it and `src/world/pack.ts` unpacks it, so change them together.
 
 ## Writing notes
 
@@ -62,6 +64,8 @@ Road r07 at 1148 m: grey tarmac with edge and middle lines. On the left trees an
 - **Left and right** are as seen when driving from the start of the road.
 - **Heights** are judged by things of known size: a door is 2 m, a car 1.5 m, a floor 2.8 m. Seen from a bank below the wall, everything looks taller than it is.
 - **Wall or bank?** A low wall on top of a bank is not a tall wall. Write both: `B1.5 W.8`. The first road had a 2.2 m wall that was a grass bank with a hedge.
+- **What grows there.** Write `T`, `b` or `F` on both sides: trees, bushes or open field. Up to 14 m from the road this decides over the photo. For the first road it is `OPEN_SIDES` in `tools/bake.py`.
+- **Bridges.** A stream under the road has no wall unless `RAILS` in `tools/bake.py` gives it one. Look at each, most small ones have nothing.
 - **How far it goes.** Walls, hedges and vines end 25 m from a note, unless the next note has one too. If a wall is longer, add a note at its end. Banks, poles, barriers and paint hold until halfway to the next note.
 - **Shadow is not height**, and pictures of different years can differ. Use the newest.
 
@@ -72,7 +76,7 @@ Go through this list for every new part, first from above and then from the driv
 **From above**, next to the photo at the same scale, one village at a time:
 
 - Houses missing, cut in pieces, or merged into one big block.
-- Houses where there is a ploughed field: red earth looks like a roof.
+- Houses where there is a ploughed field: red earth looks like a roof. Pools, yards and tree shadows can pass for one too: about 50 of 540 near the roads did. List them in `GONE` in `tools/seen_houses.py`.
 - The shape of the village: yards, gardens and side lanes, not only houses.
 - Rivers, bridges, cemeteries, football fields and big halls.
 
@@ -90,6 +94,7 @@ Go through this list for every new part, first from above and then from the driv
 - Rows where everything has the same height. Real ones never do.
 - Plants in the water or in front of a bridge.
 - Tall blank house bases on the low side of a slope.
+- Bare earth where there is really grass, ferns or bushes, most of all on banks.
 - Rivers that run uphill, or hang above their bed.
 
 **Landmarks**: search the map for churches, chapels, towers, manors, bridges, cemeteries, viewpoints and old stones. Get the place and size from the outline, look at the front from several sides, and note which way it faces. Outlines go in `tools/marks.py`, models in `src/world/marks.ts`. Write down what was guessed.
@@ -99,7 +104,7 @@ Go through this list for every new part, first from above and then from the driv
 - **Set things on the ground that is drawn**, not on the height of the road or of the source data. The game draws the ground in triangles, and `groundHeight` in `src/world/ground.ts` gives that height. All floating things so far came from using another height.
 - **Use one test for "is this on a road"**: `covered` in `src/world/where.ts`. Everything beside a road goes through it, because what is beside one road can be on another.
 - **One order for who gives way.** The more important road keeps its line and height, and the others come to it.
-- **Streams come to the level of the river**, not the other way round, and water only runs down.
+- **Streams come to the level of the river**, not the other way round, and water only runs down. Let them fall as steeply as the hill: a limit of 15% once cut canyons 100 m deep into the mountain.
 - **Watch the borders of the 1 km squares.** A plant moved a little over the border stands on ground its square does not know.
 - **A note is a point, not a stretch.** Spreading one note over 150 m is how walls appeared that do not exist.
 - **Ask the servers slowly**, one request at a time. On an answer of 429, wait. `tools/get.py` does this.
@@ -115,5 +120,5 @@ Go through this list for every new part, first from above and then from the driv
 ## What would help most
 
 1. **Heights.** Portugal's laser survey (50 cm) covers this area and is free, but needs an account at the [DGT data centre](https://cdd.dgterritorio.gov.pt). It would fix heights, banks, tilt in bends and tree heights at once, so do this before adding much more map.
-2. **More notes** where walls and houses matter most: in villages, every 50 m instead of 200 m.
-3. **Grey roofs**, from the laser survey or by eye.
+2. **More notes in the villages** that only the open roads pass. Beside the tracks they are about 50 m apart: with 200 m, 13 of 21 places looked at had a wall missing, too many or on the wrong side.
+3. **Real heights of houses**, from the laser survey.

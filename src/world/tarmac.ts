@@ -1,6 +1,8 @@
 import type { Where } from './where'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { COLOURS, TONES } from '../render/looks'
+import { groundKind } from './ground'
 import type { Loaded, Square } from './map'
 
 /** How a stretch of the road is painted, from 0 (none) to 1 (new). `fresh` is dark new tarmac, -1 stone setts and -2 dirt. */
@@ -21,18 +23,18 @@ export const LOWER = 0.02
 const ELSEWHERE = 20000
 
 /** The surface of the roads, and the strip of verge that tucks under the ground beside them. */
-export function buildTarmac({ ways, shown }: Pick<Loaded, 'ways' | 'shown'>, tarmac: THREE.Material, verge: THREE.Material) {
-  const group = new THREE.Group()
+export function buildTarmac({ ways, shown, tiles, kinds }: Pick<Loaded, 'ways' | 'shown' | 'tiles' | 'kinds'>, tarmac: THREE.Material, verge: THREE.Material) {
+  const group = new THREE.Group(), kind = groundKind(tiles, kinds), tones = TONES.map(role => new THREE.Color(COLOURS[role]))
   ways.forEach(({ road, sides: { paint }, mouths, drawn }, which) => {
   const mouth = (s: number, side: number) => mouths.find(m => m[2] === side && s >= m[0] && s <= m[1])
   const strip = (from: number, to: number, across: (s: number) => [u: number, drop: number][], material: THREE.Material, side = 0) => {
-    const position: number[] = [], uv: number[] = [], look: number[] = [], index: number[] = [], rows = Math.max(1, Math.round(to - from))
+    const position: number[] = [], uv: number[] = [], look: number[] = [], index: number[] = [], paints: number[] = [], rows = Math.max(1, Math.round(to - from))
     for (let i = 0; i <= rows; i++) {
       const s = from + (to - from) * i / rows, row = across(s), { width } = road.at(s)
-      const p = paint.find(p => s >= p.from && s < p.to)
+      const p = paint.find(p => s >= p.from && s < p.to), far = road.beside(s, side * (width / 2 + 2.2)), tone = tones[kind(far.x, far.z)]
       for (const [u, drop] of row) {
         const at = road.beside(s, u)
-        position.push(at.x, at.y - drop, at.z); uv.push(s + (which && ELSEWHERE + which * 97), u)
+        position.push(at.x, at.y - drop, at.z); uv.push(s + (which && ELSEWHERE + which * 97), side ? Math.abs(u) - width / 2 : u); paints.push(tone.r, tone.g, tone.b)
         look.push(p?.edge ?? 0, p?.centre ?? 0, p?.fresh ?? 0, Math.abs(u) > width * 0.49 && (mouth(s, Math.sign(u))?.[3] ?? 2) < 2 ? OPEN : width / 2)
       }
       if (i && !(mouth(s, side) || mouth(s - 1, side))) for (let j = 0; j < row.length - 1; j++) {
@@ -44,9 +46,12 @@ export function buildTarmac({ ways, shown }: Pick<Loaded, 'ways' | 'shown'>, tar
     g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
     g.setAttribute('look', new THREE.Float32BufferAttribute(look, 4))
-    g.setAttribute('info', new THREE.Float32BufferAttribute(position.flatMap((_, i) => i % 3 ? [] : [1, 0.5]), 2))
+    g.setAttribute('info', new THREE.Float32BufferAttribute(position.flatMap((_, i) => i % 3 ? [] : [1, side ? 0 : 0.5]), 2))
+    if (side) { g.setAttribute('paint', new THREE.Float32BufferAttribute(paints, 3)); g.setAttribute('sort', new THREE.Float32BufferAttribute(new Float32Array(position.length / 3 * 2), 2)) }
     g.setIndex(index)
     g.computeVertexNormals()
+    // The verge faces up, so that no line shows where it goes under the ground.
+    if (side) g.setAttribute('normal', new THREE.Float32BufferAttribute(position.map((_, i) => i % 3 === 1 ? 1 : 0), 3))
     group.add(new THREE.Mesh(g, material))
   }
   for (const [first, last] of drawn) for (let s = first; s < last; s += PIECE) {
@@ -54,7 +59,7 @@ export function buildTarmac({ ways, shown }: Pick<Loaded, 'ways' | 'shown'>, tar
     if (!shown(middle.x, middle.z)) continue
     strip(s, to, at => { const w = road.at(at).width / 2; return [[w, 0], [w / 2, 0], [0, 0], [-w / 2, 0], [-w, 0]] }, tarmac)
     for (const side of [1, -1]) strip(s, to, at => {
-      const w = road.at(at).width / 2, row: [number, number][] = [[side * (w + 1.9), 0.5], [side * (w + 1.2), 0.05], [side * w, 0.02]]
+      const w = road.at(at).width / 2, row: [number, number][] = [[side * (w + 1.9), 0.6], [side * (w + 1.2), 0.05], [side * w, 0.02]]
       return side > 0 ? row : row.reverse()
     }, verge, side)
   }
@@ -92,22 +97,22 @@ function skirt(position: number[], index: number[], where: Where) {
 }
 
 /** The junctions, and the roads that only lead away. */
-export function buildSideRoads(squares: Pick<Square, 'ways' | 'junctions' | 'water'>[], where: Where, tarmac: THREE.Material, earth: THREE.Material, water: THREE.Material) {
+export function buildSideRoads(squares: Pick<Square, 'ways' | 'junctions' | 'water' | 'motorway'>[], where: Where, tarmac: THREE.Material, earth: THREE.Material, water: THREE.Material) {
   const group = new THREE.Group()
-  for (const { ways, junctions, water: rivers } of squares) {
+  for (const { ways, junctions, water: rivers, motorway } of squares) {
     const shapes: THREE.BufferGeometry[][] = [[], [], []]
-    const add = (kind: Top | 3, position: number[], uv: number[], index: number[], half: number) => {
+    const add = (kind: Top | 3, position: number[], uv: number[], index: number[], half: number, painted = 0) => {
       const g = new THREE.BufferGeometry(), points = position.length / 3
       g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-      g.setAttribute('look', new THREE.Float32BufferAttribute(Array.from({ length: points }, () => [0, 0, kind === 1 ? -1 : 0, half]).flat(), 4))
+      g.setAttribute('look', new THREE.Float32BufferAttribute(Array.from({ length: points }, () => [painted, painted, kind === 1 ? -1 : 0, half]).flat(), 4))
       g.setAttribute('info', new THREE.Float32BufferAttribute(Array.from({ length: points }, () => [1, 0.5]).flat(), 2))
       g.setIndex(index)
       g.computeVertexNormals()
       shapes[kind === 3 ? 2 : kind === 2 ? 1 : 0].push(g)
     }
-    const edged = (kind: Top, position: number[], uv: number[], index: number[], half: number) => {
-      add(kind, position, uv, index, half)
+    const edged = (kind: Top, position: number[], uv: number[], index: number[], half: number, painted = 0) => {
+      add(kind, position, uv, index, half, painted)
       const { to, faces } = skirt(position, index, where)
       add(2, to, Array.from({ length: to.length / 3 * 2 }, () => 0), faces, OPEN)
     }
@@ -117,7 +122,7 @@ export function buildSideRoads(squares: Pick<Square, 'ways' | 'junctions' | 'wat
       for (let i = 0; i < points.length; i += 3) { position.push(points[i], points[i + 2] - LOWER, points[i + 1]); uv.push(points[i], points[i + 1]) }
       edged(kind, position, uv, index, OPEN)
     }
-    for (const { width, track, points } of ways) {
+    for (const { width, track, points, painted } of [...ways.map(way => ({ ...way, painted: 0 })), ...motorway.map(way => ({ ...way, track: false, painted: 1 }))]) {
       const position: number[] = [], uv: number[] = [], index: number[] = []
       let s = 0
       points.forEach(([x, z, y, lean], i) => {
@@ -126,7 +131,7 @@ export function buildSideRoads(squares: Pick<Square, 'ways' | 'junctions' | 'wat
         position.push(x + u, y + lean - 0.03, z + v, x - u, y - lean - 0.03, z - v); uv.push(s, width / 2, s, -width / 2)
         if (i) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1)
       })
-      edged(track ? 2 : 0, position, uv, index, width / 2)
+      edged(track ? 2 : 0, position, uv, index, width / 2, painted)
     }
     for (const points of rivers) {
       const position: number[] = [], uv: number[] = [], index: number[] = []

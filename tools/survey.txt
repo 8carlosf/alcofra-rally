@@ -4,14 +4,17 @@
 # Sides, with heights in metres: W granite wall, P plaster or concrete wall, H hedge, B earth bank, K rock face, D drop, G barrier, F open field, V vines, T trees, b bushes,
 # x wooden granary on stone feet, p poles, l street lamps, k kerb or gutter, h house at the road: storeys, then w white, y yellow, g granite, c bare concrete, r ruin.
 r01 58 ge | W2 H1 | W.8 F p
+r01 110 ge | b | F p
 r01 247 ge | b T | T p
 r01 437 ge | T p | T
+r01 540 ge | B2.5 b p l | H1.5 F p
 r01 626 ge | B1 b p | T p
 r01 815 ge | B1 T | T
 r01 1005 ge | B1 T | T
 r01 1194 ge | B1.5 T | T
 r01 1383 ge | B1.8 b | T
 r01 1573 g- | T | T F
+r01 1670 ge | T | T p
 r01 1762 ge | B2.5 T p | B1.2 b
 r01 1951 ge | B1.5 T | H2 T
 r01 2140 ge | T p | b T
@@ -22,6 +25,7 @@ r01 2898 ge | T | G T p
 r01 3087 ge | K4 | B1.8 T p
 r01 3276 ge | B1.5 T | T
 r02 92 ge | W1 h1w p | B.8 T
+r02 210 ge | P.6 F h2w | P1.2 h2y p
 r02 276 ge | F k | P1.6 h2c p
 r02 460 ge | B1 T p | P1.2 H4
 r02 644 ge | T | T
@@ -33,10 +37,13 @@ r02 1565 gem | b T | B1.2 T
 r02 1749 gem | T | B1 b
 r02 1933 ge | T | B.6 T
 r02 2117 gem | T p | B1.2 T
+r03 20 gem | W1.5 V h2g p | W.6 V
 r03 91 gem | K1.8 b | F T p
+r03 170 gem | T | W1.6 h2w
 r03 272 gem | B.6 b | K2.6 b
 r03 453 gem | T | B1 T
 r03 634 gem | K2 b | b
+r03 760 gem | B1 T | B1 b
 r03 815 gem | B1 T | G b
 r03 996 gem | K2 b | G b
 r03 1177 gem | B2 b k | G b
@@ -48,11 +55,17 @@ r03 2082 gem | B2 b | b F
 r03 2263 gem | b k | B2.5 b k
 r03 2444 gem | G F k | B2.5 T k
 r03 2625 gem | F | F
+r03 2760 gem | P1 F p l | B1.2 F
 r03 2806 gem | F b | B1.5 T p
+r03 2940 gem | b p | H1 h2w
 r03 2987 gem | F p | P1.8 T h2w
+r03 3080 gem | F p | B1 b
 r03 3168 gem | b F p | W2 h1w
+r03 3280 gem | W1.2 F p | B2.5 b
 r03 3349 gem | P1 F p | B2.5 b
 r04 90 ge | s F T | P.8 H1.6 h2w p
+r04 150 gem | B1.2 b | W.9 h1g l p
+r04 200 gem | W.9 b | P2 l
 r04 270 gem | B1 T p h1w | P1 F
 r04 450 gem | T | b T
 r04 631 gem | B1 b | b F
@@ -66,9 +79,12 @@ r04 1892 gem | F p | W1.6 h2c
 r04 2072 gem | B1.2 T | B.8 T
 r04 2252 gem | W1 T | W.6 F p
 r04 2432 gem | F p | x b
+r04 2540 gem | b p | F
 r04 2612 gem | W1.4 T h2w p | V H1.4
 r04 2792 g- | W.6 h2c p | P1.2 F
+r04 2900 g- | b p | B1.5 T h1g
 r04 2973 g- | F p | V b
+r04 3020 g- | b p | b h1c
 r04 3153 p- | b F p | F V
 r04 3333 p- | W.6 V p h2y | W1 V
 r05 94 g- | B1 b | b T
@@ -101,17 +117,25 @@ r06 2141 gm | B1 T | W1.2 F T
 r06 2327 gm | B1.6 T | T
 r06 2513 gm | B1.4 T | T
 r07 88 gem | F | K1.8 T k p
+r07 194 gem | G T | T p
 r07 265 gem | T | B2 T k
 r07 442 gem | G T | B2.4 T
 r07 618 gem | G F | B2.5 T
 r07 795 gem | W.8 h1w p | B1.4 b
+r07 850 gem | W.5 h1g p | W1.6 T
+r07 900 gem | W.9 F p | P1.2 k h1y
 r07 972 gem | W.6 b p | B1.6 F T
 r07 1148 gem | T p | W1.4 V
 r07 1325 gem | G T p | B2.5 b
 r07 1501 gem | G b | b V F k
+r07 1580 gem | W1 h2w | W1.5 T l k
+r07 1630 gem | P1.2 h2w p | P1 b k
 r07 1678 gem | F h2w p | B1.6 F k h2w p
+r07 1808 gem | W.6 F p | W.8 F k
 r07 1855 gem | B1.4 T p | W.8 F k
+r07 1930 gem | b h2c p | W.8 h1w k
 r07 2031 gem | P1 F T | W.8 F p
+r07 2130 gem | F h2w | W.9 F k p
 r14 94 g- | F V | F h1c
 r14 281 g- | V | P1.2 F
 r14 468 g- | b F | B1.2 b
@@ -144,41 +168,66 @@ r30 592 g- | W1.4 b | F p
 r03 3485 gem | F D | B2.2 b
 r03 3673 gem | G b | K2.2 b
 r03 3861 gem | b p | B1 T
-r03 4050 gem | b F p | B2 b
+r03 4050 gem | G b F p | K2.2 b
 r03 4238 gem | G T p | T
-r03 4426 gem | b T | B1.4 b
+r03 4426 gem | b | B1.4 b
 r03 4615 g- | F T p | W1 F
+r03 4710 g- | P1 F p | W1.6 h2g
+r03 4760 g- | H1.8 h2w p l | W1.2 b
 r03 4803 g- | W1 h2w | W1.8 h2g p
-r03 4991 ge | W1 F V | B.8 F p
+r03 4861 g- | W2.2 h1c | h2g
+r03 4910 g- | W.7 F p | h2g
+r03 4991 ge | W1 F V p | W.9 F
 r03 5180 ge | b p | B1.8 T
 r03 5368 g- | W.8 F p | B2 b
 r03 5557 g- | W.4 F p | B1 T
+r03 5700 g- | b p | W1.2 h2w
 r03 5745 g- | W1 V F | W.8 h1g h2w
+r03 5830 g- | T F | H2.5 p
 r03 5933 g- | W1 V F | V p
 r03 6122 ge | b F | W1.4 V p
 r03 6310 ge | W1 T p | B.6 b
 r03 6498 g- | F T p | B1.2 F
+r03 6640 g- | W1.4 T p | b p
 r03 6687 g- | P1.2 h2w p | V F
+r03 6800 g- | F h1c p | F
 r03 6875 g- | F h1w l | W.8 F l
 r03 7063 ge | W1 F | B1 b T p
 r03 7252 g- | F | W1.6 T h1c p
 r03 7440 g- | F V p | B2 b
+r03 7530 g- | P.8 F h1w p | W1.8 b
+r03 7580 g- | b p | B1 b
 r03 7628 g- | V F h1r p | B1.8 b
+r03 7680 ge | b h2c p | W2.2 T
+r03 7730 g- | W.8 V p | W1.6 V
 r03 7817 g- | b p h2g | h2c
+r03 7910 g- | b p | W1.8 h2y
 r03 8005 g- | T h1r p | W1.6 V
+r03 8080 ge | F p | W1.4 V
+r03 8150 g- | V p | W1.2 b
 r03 8194 g- | V F p | W1.2 h2w
+r03 8270 g- | W.9 F p | W1.4 V
 r03 8382 g- | F p | P.8 h2w F
+r03 8480 g- | P.9 h1w p l | B1.2 F
 r03 8570 g- | b p | h1w T V
+r03 8650 g- | V p | W2.2 h1g
+r03 8700 g- | W1.5 h1r p l | W1.6 b
 r03 8759 ge | P.8 F | W2.4 h3g
+r03 8810 g- | W1.4 h1g | B1.8 T p
+r03 8860 g- | W1.5 b p | B2 T
 r03 8947 g- | T F p | V h3c
 r03 9135 g- | W1.6 F | P1 h1w l
+r03 9280 g- | W1.4 F | P1.3 F p
 r03 9324 g- | B1 W1 F | P1.6 V h1g l
 r03 9512 g- | F T | T h1w l
+r03 9650 ge | b p | P1.2 h2w
 r03 9700 g- | k F T p | P1.2 h2y
 r03 9889 ce | W1 T p k | B1 T
 r03 10077 ce | W.8 F k p | P1 h2w
 r07 2180 gem | W1 h2w | P1 k T p
+r07 2230 ge | b p l | F
 r07 2370 gem | W.6 h1y T | b T
+r07 2510 gem | B1 b p | T
 r07 2559 gem | B.8 F h2w | W.6 F
 r07 2749 gem | B1 F | W.6 T p
 r07 2939 gem | F T p | P.8 F V
@@ -187,6 +236,7 @@ r07 3318 gem | F T | K2.2 b
 r07 3507 gem | G T | K3 b
 r07 3697 gem | F | F
 r07 3886 gem | G F | b F
+r07 3974 gem | b F | b F
 r07 4076 gem | F | b T
 r07 4266 gem | b F | G b T
 r07 4455 gem | F | b F
@@ -194,9 +244,15 @@ r07 4645 gem | b F | b F
 r07 4834 gem | G F | b T
 r07 5024 gem | G F | B2 b
 r07 5214 gem | P.8 F h2w | W1 h1g p
+r07 5260 gem | P.6 F h1w p | W.9 F
+r07 5324 gem | P.6 F | W1.2 h2w p
 r07 5403 gem | V F | W1 h2g h1r p
+r07 5480 gem | P1 k F p | B2 T
 r07 5593 gem | P.6 k F p | W1.2 h2g h1r
+r07 5640 gem | P1 F p | b
+r07 5710 gem | F p | W1.8 k
 r07 5782 gem | k V F p | k h2g p
+r07 5840 gem | W.7 F | k T p
 r07 5972 gem | k b F p | W1.8 h1g V
 r07 6161 gem | T | B.8 T p
 r07 6351 gem | b T | K2.4 T
@@ -209,7 +265,7 @@ r07 7489 ge | G T | B2.4 T
 r07 7678 gem | G T | B1 T
 r07 7868 gem | T | b T
 r07 8057 gem | G T | G F T
-r07 8247 gem | P.8 F | P.8 T
+r07 8247 gem | T | W.4 F
 r07 8436 gem | P1.4 k h1y p | P1 F V
 r07 8626 gem | W.8 F h1g | T
 r07 8816 gem | W.6 V k p | P.6 F
@@ -318,6 +374,7 @@ r149 24 s- | W1.2 h1w p | W.8 F
 r150 23 s- | P.8 F | W.8 V h1g
 r151 22 s- | W1.2 h1g | T
 r152 21 s- | W1 V h2c | F l
+r153 30 g- | F p l | W.6 F
 r153 80 s- | k h2w | K4 T p
 r153 240 s- | W1.4 V T | h2g
 r153 401 gem | k F h1w | W1 F h1w p

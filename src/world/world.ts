@@ -25,7 +25,7 @@ export async function buildScene(view: View, { index, roads }: Awaited<ReturnTyp
   const map = await readMap(index, roads, squares, get), material = view.material.bind(view), horizon = new Horizon()
   return {
     map,
-    scene: new THREE.Group().add(buildTarmac(map, material('road'), material('dry')), buildSideRoads(map.squares, map.where, material('road'), material('earth'), material('water')), buildThings(map, material)),
+    scene: new THREE.Group().add(buildTarmac(map, material('road'), material('verge')), buildSideRoads(map.squares, map.where, material('road'), material('earth'), material('water')), buildThings(map, material)),
     ground: new Ground(map.tiles, map.heights, map.kinds, horizon, material('ground'), view.shadowOf.GROUND),
     plants: new Plants(map.plants, horizon, role => view.material(role, true), view.shadowOf.PLANT),
   }

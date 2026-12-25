@@ -41,15 +41,15 @@ The ` key opens a hidden menu for trying things out. It switches between two cam
 | Length | 9,542 m, the same as OpenStreetMap to the metre |
 | Sideways | 0.1 m on average from the tarmac in the aerial photo, 0.9 m at most. Trees hide the tarmac along about a fifth of the road, and there it is a guess between the parts that show. |
 | Sideways, all roads | 1.0 m on average from OpenStreetMap, 2.8 m at most for 95% of places. The photo decides where the two differ. |
-| Height, all roads | 2.5 m off on average, and 6.3 m at most for 95% of places, against the 25 m contours |
+| Height, all roads | 2.1 m off on average, and 4.9 m at most for 95% of places, against the 25 m contours |
 
-Height is the weak spot. The open 30 m heights include tree tops, so they are pulled towards the official 25 m contours. The heights use those same contours, so the 2.5 m is on the kind side: a test on the first road with some contours left out gave about 4 m. Hills and long slopes are right, but short dips, crests and the tilt of the tarmac in bends are missing. Portugal's laser survey (50 cm) covers the whole area and would fix this, but downloading it needs a free account at the [DGT data centre](https://cdd.dgterritorio.gov.pt).
+Height is the weak spot. It starts from an open 30 m model of the bare ground, which is bent to the official 25 m contours and spot heights. The heights use those same contours, so the 2.1 m is on the kind side: with a fifth of them left out, the hills there were 3.3 m off, and hilltops 4 to 5 m. Hills and long slopes are right, but short dips, crests and the tilt of the tarmac in bends are missing. Portugal's laser survey (50 cm) covers the whole area and would fix this, but downloading it needs a free account at the [DGT data centre](https://cdd.dgterritorio.gov.pt).
 
-Walls, barriers, signs, cuttings and road markings are placed by eye from notes taken at most 200 m apart: [these](docs/road-notes.md) for the first road, `tools/survey.txt` for the others. A wall, hedge or row of vines ends 25 m from its note unless the next note has one too, so some long walls are cut short. Trees stand where the land cover map and the aerial photo show woods, not one by one. Houses are found by the colour of their roofs in the photo, with the rest from OpenStreetMap, so some sheds and grey roofs are missing. The ones by the road in the villages have the walls and number of floors seen from the road. The height, windows, balconies and stairs of the rest are made up. Paved yards and fields near the roads are coloured from the photo.
+Walls, barriers, signs, cuttings and road markings are placed by eye from notes taken at most 200 m apart, and closer in the villages the tracks pass: [these](docs/road-notes.md) for the first road, `tools/survey.txt` for the others. A wall, hedge or row of vines ends 25 m from its note unless the next note has one too, so some long walls are cut short. In a last check of 12 places picked at random, 8 looked right and 4 had one thing wrong: a wall or rail missing, a rail too many, or a bank too high. Trees stand where the land cover map and the aerial photo show woods, not one by one, and near the road the notes say whether it is trees, bushes or open field. Houses are found by the colour of their roofs in the photo, with the rest from OpenStreetMap and from outlines that Microsoft found in satellite pictures. A few of those may be sheds that are gone, or are drawn a metre or two off. On a slope a house has a lower storey that opens downhill. The ones by the road in the villages have the walls and number of floors seen from the road. The height, windows, balconies and stairs of the rest are made up. Paved yards and fields near the roads are coloured from the photo.
 
-The towers of Alcofra and Cambra, the churches, the chapels, the manor chapel in Cambra and the two cemeteries have models of their own in `src/world/marks.ts`, and `tools/marks.py` says where they stand. Their heights are judged by eye, and so are the fronts of the São Martinho, Bom Sucesso and Carvalhal churches and the side the door of the Cambra tower is on. Rivers and streams follow OpenStreetMap. They get their real width only where it has an outline of the water, as at the river beaches.
+The towers of Alcofra and Cambra, the churches, the chapels, the manor chapel in Cambra, the three cemeteries, the dolmen Anta da Arca, a bandstand and a sports court have models of their own in `src/world/marks.ts`, and `tools/marks.py` says where they stand. Their heights are judged by eye, and so are the fronts of the São Martinho, Bom Sucesso and Carvalhal churches and the side the door of the Cambra tower is on. Rivers and streams follow OpenStreetMap. They get their real width only where it has an outline of the water, as at the river beaches.
 
-Lanes and tracks without notes follow OpenStreetMap for up to 800 m. You can drive into them, but they have no walls or signs. The A25 motorway under the CM1309 is missing.
+Lanes and tracks without notes follow OpenStreetMap for up to 800 m. You can drive into them, but they have no walls or signs. The A25 motorway is there to look at, where the Cambra track goes over it and the Carvalhal track under it. How high it runs there is worked out from the roads and hills, not measured.
 
 ## Where the roads are
 
@@ -57,9 +57,10 @@ Lanes and tracks without notes follow OpenStreetMap for up to 800 m. You can dri
 
 ## Data
 
-- Road network and buildings: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL. The files in `public/data` that derive from it are under the same licence.
-- Aerial photo 2025, land cover 2025 and 1:50,000 contours: [Direção-Geral do Território](https://www.dgterritorio.gov.pt/dados-abertos), CC BY 4.0, adapted.
-- Heights: Copernicus DEM GLO-30. Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under Copernicus by the European Union and ESA; all rights reserved.
+- Road network, buildings and bus stops: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL. The files in `public/data` that derive from it are under the same licence.
+- More buildings: [Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints), ODbL.
+- Aerial photo 2025, land cover 2025, and 1:50,000 contours and spot heights: [Direção-Geral do Território](https://www.dgterritorio.gov.pt/dados-abertos), CC BY 4.0, adapted.
+- Heights: [GEDTM30](https://github.com/openlandmap/GEDTM30) by OpenLandMap, CC BY 4.0, adapted. It is made from, among others, the Copernicus DEM GLO-30, produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under Copernicus by the European Union and ESA; all rights reserved.
 
 Street View was only looked at. Nothing in the project is copied or measured from it.
 

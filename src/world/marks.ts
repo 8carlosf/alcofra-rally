@@ -2,14 +2,15 @@ import * as THREE from 'three'
 import type { Role } from '../render/looks'
 
 /** The landmarks, drawn by hand from photos; tools/marks.py says where each stands. `z` points out of the front, `x` to the right of someone who faces it. */
-export type MarkName = 'alcofra-tower' | 'cambra-tower' | 'alcofra-church' | 'cambra-church' | 'carvalhal-church' | 'solar' | 'chapel' | 'stone-chapel' | 'cross' | 'cemetery' | 'car'
+export type MarkName = 'alcofra-tower' | 'cambra-tower' | 'alcofra-church' | 'cambra-church' | 'carvalhal-church' | 'solar' | 'chapel' | 'stone-chapel' | 'cross' | 'cemetery' | 'car' | 'court' | 'bandstand' | 'shelter' | 'dolmen'
 export type Part = [x: number, z: number, width: number, depth: number]
 
 /** The parts of the ground each one covers, as the car runs into them. */
 export function footprint(name: MarkName, w: number, d: number): Part[] {
   if (name === 'alcofra-church') return [[2.35, 0, 9.4, d], [-4, d / 2 - 1.7, 3.3, 3.4], [-4.7, -d / 2 + 3.5, 4.7, 7]]
   if (name === 'cambra-church') return [[-6.9, d / 2 - 4, 4.1, 8], [6.9, d / 2 - 4, 4.1, 8], [0, d / 2 - 13, 12, 26], [0.6, -d / 2 + 4.5, 8.7, 9]]
-  if (name === 'cemetery') return [[0, d / 2, w, 0.4], [0, -d / 2, w, 0.4], [w / 2, 0, 0.4, d], [-w / 2, 0, 0.4, d]]
+  if (name === 'shelter') return [[0, -d / 2 + 0.1, w, 0.2], [w / 2 - 0.1, 0, 0.2, d], [-w / 2 + 0.1, 0, 0.2, d]]
+  if (name === 'cemetery' || name === 'court') return [[0, d / 2, w, 0.4], [0, -d / 2, w, 0.4], [w / 2, 0, 0.4, d], [-w / 2, 0, 0.4, d]]
   return [[0, 0, w, d]]
 }
 
@@ -152,6 +153,38 @@ export function drawMark(name: MarkName, w: number, d: number, ground: number, t
       box(some % 3 ? 'white' : 'granite', x, 0, z, 2, 0.45, 0.85); box('white', x - 0.9, 0.45, z, 0.1, 0.8, 0.6)
       if (some % 2) { box('white', x - 0.9, 1.2, z, 0.08, 0.5, 0.08); box('white', x - 0.9, 1.45, z, 0.08, 0.08, 0.35) }
     }
+  } else if (name === 'court') {
+    // Green, with white lines, two goals and a fence of wire all round.
+    box('green', 0, -ground, 0, w, ground + 0.08, d, { tint: 1.25 })
+    const line = (x: number, z: number, wide: number, deep: number) => box('line', x, 0.08, z, wide, 0.02, deep), a = w / 2 - 1.5, b = d / 2 - 1.5
+    for (const s of [1, -1]) {
+      line(0, s * b, 2 * a, 0.12); line(s * a, 0, 0.12, 2 * b); line(s * (a - 6), 0, 0.12, 9); for (const t of [1, -1]) line(s * (a - 3), t * 4.5, 6, 0.12)
+      for (const z of [-1.5, 1.5]) box('white', s * a, 0.08, z, 0.1, 2.1, 0.1)
+      box('white', s * a, 2.1, 0, 0.1, 0.1, 3.1)
+    }
+    line(0, 0, 0.12, 2 * b); put('line', new THREE.RingGeometry(2.9, 3.02, 32).rotateX(-Math.PI / 2).translate(0, 0.1, 0))
+    for (const [x, z, wide, deep] of parts) {
+      const long = Math.max(wide, deep), posts = Math.round(long / 4), along = wide > deep
+      for (let i = 0; i <= posts; i++) { const at = (i / posts - 0.5) * long; box('green', x + (along ? at : 0), 0, z + (along ? 0 : at), 0.08, 3, 0.08) }
+      for (const y of [0.1, 0.8, 1.5, 2.2, 2.95]) box('green', x, y, z, along ? long : 0.04, 0.04, along ? 0.04 : long)
+    }
+  } else if (name === 'bandstand') {
+    const x = w / 2 - 0.9, z = d / 2 - 0.9
+    box('granite', 0, -ground, 0, w - 1.2, ground + 1, d - 1.2); box('plaster', 0, 1, 0, w - 1, 0.12, d - 1)
+    for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) if (a || b) box('white', a * x, 1.1, b * z, 0.22, 2.7, 0.22)
+    for (const s of [1, -1]) for (const y of [1.45, 1.95]) { box('dark', 0, y, s * z, 2 * x, 0.06, 0.06); box('dark', s * x, y, 0, 0.06, 0.06, 2 * z) }
+    box('white', 0, 3.75, 0, w - 0.8, 0.25, d - 0.8); put('roof', new THREE.ConeGeometry(Math.SQRT1_2, 1.6, 4, 1).rotateY(Math.PI / 4).toNonIndexed().scale(w, 1, d).translate(0, 4.8, 0))
+  } else if (name === 'shelter') {
+    for (const [x, z, wide, deep] of parts) { box('plaster', x, -ground, z, wide, ground + 1.1, deep); box('glass', x, 1.1, z, Math.max(wide - 0.12, 0.08), 1.1, Math.max(deep - 0.12, 0.08)) }
+    box('metal', 0, 2.2, 0.15, w + 0.2, 0.12, d + 0.5); box('wood', 0, 0.42, -d / 2 + 0.45, w - 0.5, 0.08, 0.4)
+  } else if (name === 'dolmen') {
+    // Leaning slabs in a ring, open to the front, under one big stone.
+    for (let i = 0; i < 8; i++) {
+      const turn = Math.PI * (0.22 + i / 7 * 1.56)
+      put('granite', new THREE.CylinderGeometry(0.36, 0.62, 2.1 + ground + i * 5 % 3 * 0.12, 5, 1).toNonIndexed().scale(1, 1, 0.45).rotateX(-0.14).translate(0, (2.1 - ground) / 2, d * 0.36).rotateY(turn))
+    }
+    put('granite', new THREE.CylinderGeometry(w * 0.44, w * 0.5, 0.55, 7, 1).toNonIndexed().scale(1, 1, d / w).rotateZ(0.06).translate(0, 2.4, 0))
+    for (const s of [1, -1]) box('granite', s * 0.75, -ground, d / 2 + 0.7, 0.35, ground + 1.1, 1.3)
   } else if (name === 'car') {
     const paint = (['white', 'metal', 'blue', 'dark', 'accent'] as const)[Math.floor(tone * 5)], side = (points: [number, number][], role: Role, wide: number) => put(role, new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y))), { depth: wide, bevelEnabled: false }).translate(0, 0, -wide / 2).rotateY(-Math.PI / 2))
     side([[-2.05, 0.3], [2.05, 0.3], [2.08, 0.75], [1.95, 0.85], [0.95, 0.98], [-1.9, 1], [-2.08, 0.8]], paint, 1.7); side([[0.98, 0.95], [0.25, 1.45], [-1.2, 1.45], [-1.85, 0.97]], 'glass', 1.46); side([[0.3, 1.42], [0.2, 1.49], [-1.2, 1.49], [-1.3, 1.42]], paint, 1.44)

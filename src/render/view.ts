@@ -3,11 +3,8 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { vec } from '../world/kit'
 import { CROSSINGS } from '../world/roadside'
 import { Detail } from './detail'
-import { COLOURS, LEAVES, LIT, TIMES, type Role, type Time } from './looks'
+import { COLOURS, LEAVES, LIT, TIMES, TONES, type Role, type Time } from './looks'
 import { aoFragment, depthFragment, finishFragment, screenVertex, shadowFragment, shadowVertex, styleFragment, surfaceFragment, surfaceVertex } from './shaders'
-
-/** What each kind of ground looks like. The order matches KINDS in tools/bake.py. */
-const TONES: Role[] = ['grass', 'dry', 'earth', 'litter', 'heath', 'field', 'rock', 'vine', 'woods', 'sett']
 
 /** The passes that draw the world, and the least detail of plants each needs. */
 export const PASSES = { near: 0, far: 2, eye: 0 }
@@ -104,12 +101,12 @@ export class View {
     this.shared.tGround.value = ground.texture
   }
 
-  material(role: Role | 'ground' | 'road' | 'mixed', plant = false) {
+  material(role: Role | 'ground' | 'road' | 'mixed' | 'verge', plant = false) {
     const key = plant ? `plant ${role}` : role
     let m = this.materials.get(key)
     if (!m) this.materials.set(key, m = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: surfaceVertex, fragmentShader: surfaceFragment, side: THREE.DoubleSide,
-      defines: { CROSSINGS: CROSSINGS.length, KIND: role === 'ground' ? 0 : role === 'road' ? 1 : 2, ...(role === 'ground' && { GROUND: '' }), ...(role === 'mixed' && { MIXED: '' }), ...(plant && { PLANT: '' }) },
+      defines: { CROSSINGS: CROSSINGS.length, KIND: role === 'ground' ? 0 : role === 'road' ? 1 : 2, ...(role === 'ground' && { GROUND: '' }), ...((role === 'mixed' || role === 'verge') && { MIXED: '' }), ...(role === 'verge' && { VERGE: '' }), ...(plant && { PLANT: '' }) },
       uniforms: { ...this.shared, ...uniforms({ uColour: colour(COLOURS[role as Role] ?? '#fff'), uLeaf: LEAVES.includes(role as Role) ? 1 : 0, uStone: role === 'granite' ? 1 : 0, uLit: LIT.includes(role as Role) ? 1 : 0 }) },
     }))
     return m

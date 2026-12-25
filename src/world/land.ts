@@ -44,7 +44,7 @@ export class Land {
       for (const [list, { out, half }] of [[sides.barriers, BARRIER], [sides.walls, WALL]] as const) for (const { from, to, side, ...wall } of list as (Along & { out?: number; height?: number })[])
         for (let s = from, last = Math.min(to, length); s < last; s += 2) this.put(off(s, side, wall.out ?? out), off(Math.min(s + 2, last), side, wall.out ?? out), half, (wall.height ?? 0) > 1.4)
     })
-    for (const { houses, bridges } of squares) {
+    for (const { houses, bridges, decks } of squares) {
       for (const [x, z, , , length, depth, angle, kind] of houses) {
         const c = Math.cos(angle), n = Math.sin(angle), parts: Part[] = typeof kind === 'string' ? footprint(kind, length, depth) : [[0, 0, length - EAVES, depth - EAVES]]
         for (const [u, v, w, d] of parts) {
@@ -52,10 +52,12 @@ export class Land {
           corners.forEach((corner, i) => this.put(corner, corners[(i + 1) % 4], 0, true))
         }
       }
-      for (const { x, z, dx, dz, half, span, walls } of bridges) for (const side of walls) {
-        const long = span / 2 + 2.5, a = x + dz * side * half, b = z - dx * side * half
-        this.put({ x: a - dx * long, z: b - dz * long }, { x: a + dx * long, z: b + dz * long }, 0.25)
-      }
+      // The rails of a deck, but not where it passes over a road.
+      for (const { half, points } of decks) for (const side of [half, -half]) points.slice(1).forEach(([x, z], i) => {
+        const [a, b] = points[i], l = Math.hypot(x - a, z - b) || 1, u = (z - b) / l * side, v = -(x - a) / l * side
+        if (!where.covered(a + u, b + v, 0.3) && !where.covered(x + u, z + v, 0.3)) this.put({ x: a + u, z: b + v }, { x: x + u, z: z + v }, 0.15)
+      })
+      for (const { rails = [] } of bridges) for (const line of rails) line.slice(1).forEach(([x, z], i) => this.put({ x: line[i][0], z: line[i][1] }, { x, z }, 0.25))
     }
     for (const row of posts) for (const p of row) this.put(p, p, 0.15)
     for (let i = 0; i < plants.length; i += 4) if (plantOf(plants[i + 3]).kind < TRUNKS.length) push(this.woods, cell(plants[i], plants[i + 2], WOOD), i)

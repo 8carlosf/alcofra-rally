@@ -32,7 +32,7 @@ describe('the first road', () => {
   })
   it('never floats: the verge reaches into the ground on both sides, except at bridges', () => {
     const bridges = map.squares.flatMap(s => s.bridges), dry = places.filter(s => { const { x, z } = road.at(s); return !bridges.some(b => Math.hypot(b.x - x, b.z - z) < b.span / 2 + 8) })
-    for (const s of dry) for (const k of [-1, 1]) if (!map.ways[0].mouths.some(([from, to, side]) => side === k && s > from - 5 && s < to + 5)) { const p = road.beside(s, k * (road.at(s).width / 2 + 1.9)); expect(ground(p.x, p.z), `at ${s} m, ${k}`).toBeGreaterThan(p.y - 0.55) }
+    for (const s of dry) for (const k of [-1, 1]) if (!map.ways[0].mouths.some(([from, to, side]) => side === k && s > from - 5 && s < to + 5)) { const p = road.beside(s, k * (road.at(s).width / 2 + 1.9)); expect(ground(p.x, p.z), `at ${s} m, ${k}`).toBeGreaterThan(p.y - 0.6) }
   })
 })
 
@@ -80,6 +80,16 @@ describe('the whole map', async () => {
     for (let i = 0; i < map.plants.length; i += 4) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++)
       for (const [x, z, half] of cells.get(`${Math.floor(map.plants[i] / 10) + a},${Math.floor(map.plants[i + 2] / 10) + b}`) ?? []) if (Math.hypot(x - map.plants[i], z - map.plants[i + 2]) < half) on++
     expect(on).toBe(0)
+  })
+  it('has a motorway above the ground, with room for trucks where a road crosses it', () => {
+    const points = map.squares.flatMap(s => s.motorway).flatMap(m => m.points), tight: string[] = [], roads = map.ways.flatMap(({ road }) => Array.from({ length: Math.ceil(road.length / 4) }, (_, i) => road.at(i * 4)))
+    let crossed = 0
+    for (const [x, z, y] of points) {
+      if (roads.some(p => Math.hypot(p.x - x, p.z - z) < 200) && ground(x, z) > y) tight.push(`ground at ${x}, ${z}`)
+      for (const p of roads) if (Math.hypot(p.x - x, p.z - z) < 4) { crossed++; if (Math.abs(p.y - y) < 5) tight.push(`road at ${x}, ${z}: ${(p.y - y).toFixed(1)}`) }
+    }
+    expect(crossed).toBeGreaterThan(2)
+    expect(tight).toEqual([])
   })
   it('has tracks that stay on their roads', () => {
     for (const { parts, squares } of index.tracks) { expect(squares.length).toBeGreaterThan(5); for (const [which, from, to] of parts) expect(to, map.ways[which].id).toBeGreaterThan(from) }

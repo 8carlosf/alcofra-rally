@@ -4,18 +4,32 @@ import type { Horizon } from './horizon'
 
 export interface Tiles { cells: number; tiles: [x: number, z: number, size: number, low: number, range: number][] }
 
-/** Height of the ground as it is drawn: two triangles in each cell. */
-export function groundHeight({ cells, tiles }: Tiles, heights: Uint16Array) {
+/** Finds the tile at a place. */
+function finder({ tiles }: Tiles) {
   // Tiles sit on a grid of their own size.
-  const side = cells + 3, key = (x: number, z: number, size: number) => `${size},${Math.floor(x / size)},${Math.floor(z / size)}`, at = new Map(tiles.map(([x, z, size], i) => [key(x, z, size), i])), sizes = [...new Set(tiles.map(tile => tile[2]))].sort((a, b) => a - b)
+  const key = (x: number, z: number, size: number) => `${size},${Math.floor(x / size)},${Math.floor(z / size)}`, at = new Map(tiles.map(([x, z, size], i) => [key(x, z, size), i])), sizes = [...new Set(tiles.map(tile => tile[2]))].sort((a, b) => a - b)
   let t = 0
   return (x: number, z: number) => {
     const [p, q, wide] = tiles[t]
     if (!(x >= p && x < p + wide && z >= q && z < q + wide)) t = sizes.map(size => at.get(key(x, z, size))).find(i => i !== undefined) ?? 0
-    const [a, b, size, low, range] = tiles[t], step = size / cells, i = Math.floor((x - a) / step), j = Math.floor((z - b) / step), f = (x - a) / step - i, g = (z - b) / step - j
+    return t
+  }
+}
+
+/** Height of the ground as it is drawn: two triangles in each cell. */
+export function groundHeight(data: Tiles, heights: Uint16Array) {
+  const { cells, tiles } = data, side = cells + 3, find = finder(data)
+  return (x: number, z: number) => {
+    const t = find(x, z), [a, b, size, low, range] = tiles[t], step = size / cells, i = Math.floor((x - a) / step), j = Math.floor((z - b) / step), f = (x - a) / step - i, g = (z - b) / step - j
     const h = (i: number, j: number) => low + heights[t * side * side + (j + 1) * side + i + 1] / 65535 * range
     return f + g < 1 ? h(i, j) + f * (h(i + 1, j) - h(i, j)) + g * (h(i, j + 1) - h(i, j)) : h(i + 1, j + 1) + (1 - f) * (h(i, j + 1) - h(i + 1, j + 1)) + (1 - g) * (h(i + 1, j) - h(i + 1, j + 1))
   }
+}
+
+/** The kind of ground at a place, as a place in TONES. */
+export function groundKind(data: Tiles, kinds: Uint8Array) {
+  const { cells, tiles } = data, points = cells + 1, find = finder(data)
+  return (x: number, z: number) => { const t = find(x, z), [a, b, size] = tiles[t]; return kinds[t * points * points + Math.round((z - b) / size * cells) * points + Math.round((x - a) / size * cells)] }
 }
 
 /** Each level of detail skips points: it uses one in 1, 2, 4 and so on. */

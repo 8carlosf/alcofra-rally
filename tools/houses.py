@@ -1,6 +1,6 @@
-"""Finds buildings by their orange roofs in the aerial photo, adds those from OpenStreetMap and the ones read off by eye, and moves them clear of the roads."""
+"""Finds buildings by their orange roofs in the aerial photo, adds those from OpenStreetMap, from Microsoft and the ones read off by eye, and moves them clear of the roads."""
 
-import os, numpy as np, json, shapely
+import gzip, os, numpy as np, json, shapely
 from multiprocessing import get_context
 from pyproj import Transformer
 from rasterio.features import shapes
@@ -11,7 +11,7 @@ from shapely import STRtree
 from shapely.geometry import Polygon
 from marks import MARKS, MORE
 from photo import mosaic, R
-from seen_houses import LOOKS, SEEN
+from seen_houses import GONE, LOOKS, SEEN
 from survey import NOTES, WALLS
 
 F = Transformer.from_crs(4326, 3763, always_xy=True)
@@ -146,6 +146,7 @@ with get_context("fork").Pool(min(6, os.cpu_count() // 2)) as pool:
     H = sum(pool.map(square, grid, chunksize=1), [])
 print("roofs", len(H))
 S = [[x + O[0], O[1] - z, l, w, float(np.radians(a)), k] for x, z, l, w, a, k in SEEN]
+SAID = [h[:5] for h in S]
 SP = [poly(h) for h in S]
 OSM = [e for e in json.load(open(".cache/area/osm.json"))["elements"] if "building" in e.get("tags", {}) and len(e.get("geometry", [])) > 3]
 
@@ -169,6 +170,15 @@ for e in OSM:
     else:
         f = max((d, -d, np.array([-d[1], d[0]]), np.array([d[1], -d[0]])), key=lambda v: v @ facing(a))
     S.append(landmark(name, c, *((q, p) if abs(f @ d) > 0.7 else (p, q)), f))
+for e in json.load(open(".cache/area/osm.json"))["elements"]:
+    t = e.get("tags", {})
+    name = {"wayside_cross": "cross"}.get(t.get("historic")) or ("shelter" if t.get("shelter") == "yes" else None)
+    if e["type"] == "node" and name:
+        p = np.array(F.transform(e["lon"], e["lat"]))
+        far, i = T.query(p)
+        if far < 40:
+            way = C[i] - p
+            S.append(landmark(name, p, *{"cross": (1.8, 1.8), "shelter": (3, 1.5)}[name], way / np.hypot(*way)))
 SP = [poly(h) for h in S]
 H = [h for h in H if not any(poly(h).intersection(q).area > (0.02 if isinstance(s[5], str) else 0.25) * poly(h).area for q, s in zip(SP, S))] + S
 PP = [poly(h) for h in H]
@@ -187,6 +197,75 @@ for e in OSM:
         H.append(h)
         add += 1
 print("osm added", add)
+
+
+def outlines():
+    """The buildings Microsoft found, near the roads."""
+    lo, hi = C.min(0) - 500, C.max(0) + 500
+    for l in gzip.open(".cache/buildings.csv.gz", "rt"):
+        P = np.array(json.loads(l)["geometry"]["coordinates"][0])
+        if -8.4 < P[0, 0] < -8 and 40.4 < P[0, 1] < 40.9:
+            P = np.c_[F.transform(P[:, 0], P[:, 1])]
+            if (P[0] > lo).all() and (P[0] < hi).all() and T.query(P[0])[0] < 450:
+                yield Polygon(P)
+
+
+def colour(s):
+    """Red, green and blue of a building in the photo, 0 where there is no photo."""
+    x0, y0, x1, y1 = s.bounds
+    M, left, top = mosaic(x0, y0, x1, y1)
+    x, y = np.meshgrid(np.arange(x0, x1, R), np.arange(y0, y1, R))
+    m = shapely.contains_xy(s.buffer(-0.8), x, y)
+    return M[((top - y[m]) / R).astype(int), ((x[m] - left) / R).astype(int)].mean(0) if m.any() else (0, 0, 0)
+
+
+def roof(s):
+    """What covers a building: 1 tiles, 2 dark, 0 metal. None for a tree."""
+    r, g, b = colour(s)
+    if r + g + b < 3:
+        return 1  # no photo here
+    if g > 1.04 * r and g > 1.04 * b:
+        return None
+    return 1 if r > 1.13 * b else 0 if r + g + b > 420 or s.area > 300 else 2
+
+
+# Those outlines lie some metres off, differently from place to place. The houses that both know tell how far.
+OUT = sorted(outlines(), key=lambda s: (s.centroid.x // 300, s.centroid.y))  # neighbours share a piece of the photo
+known, middle = STRtree([poly(h) for h in H]), np.array([[s.centroid.x, s.centroid.y] for s in OUT])
+have = cKDTree(np.array([h[:2] for h in H]))
+d, i = have.query(middle)
+size = np.array([H[k][2] * H[k][3] for k in i]) / np.array([s.area for s in OUT])
+same = np.nonzero((d < 8) & (abs(np.log(size)) < 0.25))[0]
+off = np.array([H[k][:2] for k in i[same]]) - middle[same]
+_, k = cKDTree(middle[same]).query(middle, 12)
+add, gone, found = 0, set(), len(H)
+OUT = [shapely.affinity.translate(s, *v) for s, v in zip(OUT, np.median(off[k], 1))]
+for s in OUT:
+    at = [(int(k), poly(H[k]).intersection(s).area) for k in known.query(s)]
+    # One that shows only small parts of a big roof gives way to the whole.
+    parts = [k for k, a in at if a > 0.6 * H[k][2] * H[k][3] and not isinstance(H[k][5], str) and H[k][:5] not in SAID]
+    if s.area < 14 or sum(a for _, a in at) > (0.45 * s.area if s.area > 60 and len(parts) == len([a for _, a in at if a > 2]) else min(0.25 * s.area, 12)):
+        continue
+    kind = roof(s)
+    if kind is None:
+        continue
+    gone.update(parts)
+    for c, d, p, q in rects(np.array(s.exterior.coords)):
+        if q > p:
+            d, p, q = np.array([-d[1], d[0]]), q, p
+        if q > 2.5:
+            H.append([*c, p, q, float(np.arctan2(d[1], d[0])), kind])
+            add += 1
+print("from Microsoft", add, "instead of", len(gone))
+# Bare earth looks like a roof too. One that only its colour gave away has to be redder than that.
+seen = STRtree(OUT)
+for k, h in enumerate(H[:found]):
+    s = poly(h)
+    r, g, _ = colour(s)
+    if len(h) == 6 and not isinstance(h[5], str) and h[:5] not in SAID and r < 1.18 * g and sum(OUT[j].intersection(s).area for j in seen.query(s)) < 0.1 * s.area:
+        gone.add(k)
+H = [h for k, h in enumerate(H) if k not in gone]
+print("left out in all", len(gone))
 # Some houses stand right on the edge of the road. Any that would touch it move back until they do not. Lanes run closer to their houses.
 K = []
 def clear(h):
@@ -213,7 +292,8 @@ for h in H:
     if not room:
         print("left out, on the road at", *(np.array(h[:2]) - O).round())
         continue
-    K.append(h)
+    if len(h) > 6 or isinstance(h[5], str) or min(np.hypot(h[0] - O[0] - x, O[1] - h[1] - z) for x, z in GONE) > 1.5:
+        K.append(h)
 D = T.query(np.array([h[:2] for h in K]))[0]
 print("kept", len(K), "within 60 m", (D < 60).sum())
 # What each house looks like, for the ones seen from the road.
@@ -245,4 +325,8 @@ for road, notes in NOTES.items():
                 else:
                     missed += 1
 print("looks from the survey", found, "without a house to match", missed)
+# Long and narrow ones are sheds and stables.
+for h in K:
+    if len(h) == 6 and not isinstance(h[5], str) and max(h[2] / h[3], h[3] / h[2]) > 3:
+        h.append(1)
 json.dump(K, open(".cache/houses.json", "w"))

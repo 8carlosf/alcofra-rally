@@ -11,6 +11,10 @@ export type House = [x: number, z: number, high: number, low: number, length: nu
 const PIECE = 200
 /** How much longer and deeper the roof of a house is than its walls. */
 export const EAVES = 0.7
+/** Where the ground is this far below the floor, a house shows a lower storey, see tools/bake.py. */
+const CELLAR = 2.1
+/** Arms of a pylon: how far out they reach, and how high. */
+const ARMS = [[4.5, 23], [5.5, 27], [4, 31]] as const
 /** How far from the edge of the tarmac each stands, and half its thickness. The car runs into them there, see land.ts. */
 export const BARRIER = { out: 0.75, half: 0.035 }, WALL = { out: 1.55, half: 0.2 }
 
@@ -36,7 +40,7 @@ export function rail(points: THREE.Vector3[], width: number, height: number) {
   return flat
 }
 
-export function buildThings({ ways, where, squares, posts, vines, ground, turbines, shown }: Pick<Loaded, 'ways' | 'where' | 'squares' | 'posts' | 'vines' | 'ground' | 'turbines' | 'shown'>, material: (role: Role | 'mixed') => THREE.Material) {
+export function buildThings({ ways, where, squares, posts, vines, ground, turbines, pylons, shown }: Pick<Loaded, 'ways' | 'where' | 'squares' | 'posts' | 'vines' | 'ground' | 'turbines' | 'pylons' | 'shown'>, material: (role: Role | 'mixed') => THREE.Material) {
   const group = new THREE.Group(), kits = new Map<string, Kit>(), rnd = new Random(31)
   /** The kit for a part of the map, so that parts out of view are not drawn. */
   const kitAt = (x: number, z: number) => {
@@ -120,16 +124,45 @@ export function buildThings({ ways, where, squares, posts, vines, ground, turbin
     pole(kitAt(x, z), p, lamp && vec(lamp.x, 0, lamp.z))
     if (before && Math.hypot(before.x - x, before.z - z) < 80) wire(vec(before.x, before.y + 7.8, before.z), vec(x, y + 7.8, z))
   })
-  for (const { houses, bridges } of squares) {
-  for (const { x, z, y, dx, dz, half, span, water, walls } of bridges) {
-    // Thick stones with an arch on each side of the road, and a parapet on top.
+  /** A line beside another one, seen from above, and some metres higher. */
+  const shift = (points: readonly (readonly [x: number, z: number, y: number, ...rest: number[]])[], out: number, up: number) => points.map(([x, z, y], i) => {
+    const a = points[Math.max(i - 1, 0)], b = points[Math.min(i + 1, points.length - 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    return vec(x + (b[1] - a[1]) / l * out, y + up, z - (b[0] - a[0]) / l * out)
+  })
+  for (const { houses, bridges, motorway, decks } of squares) {
+  for (const { width, points } of motorway) for (const side of [1, -1]) {
+    const line = shift(points, side * (width / 2 + 0.5), 0.45), kit = kitAt(line[0].x, line[0].z)
+    kit.add('metal', rail(line, 0.07, 0.3), { id: 0.4 })
+    for (const p of line) kit.box('metal', [0.1, 0.8, 0.1], [p.x, p.y - 0.15, p.z], { tint: 0.85 })
+  }
+  for (const { half, points } of decks) {
+    const kit = kitAt(points[0][0], points[0][1])
+    kit.add('plaster', rail(shift(points, 0, -1.4), 2 * half, 1.3), { id: 0.6 })
+    for (const side of [1, -1]) { kit.add('plaster', rail(shift(points, side * half, -1.5), 0.3, 2), { id: 0.65 }); kit.add('metal', rail(shift(points, side * half, 1), 0.06, 0.08)) }
+    // Pillars under it, where there is room.
+    const long = points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - points[i][0], p[1] - points[i][1]), 0), rows = Math.max(1, Math.round(long / 22) - 1)
+    for (let row = 1; row <= rows; row++) {
+      const [x, z, y] = points[Math.round(row / (rows + 1) * (points.length - 1))], foot = ground(x, z)
+      if (y - foot > 4 && !where.covered(x, z, half / 2 + 1)) for (const [p] of [half * 0.6, -half * 0.6].map(out => shift([points[Math.max(Math.round(row / (rows + 1) * (points.length - 1)) - 1, 0)], points[Math.round(row / (rows + 1) * (points.length - 1))]], out, 0).slice(1))) kit.pole('plaster', vec(p.x, ground(p.x, p.z) - 1, p.z), vec(p.x, y - 1.3, p.z), 0.5, 0.5, { id: 0.6 })
+    }
+  }
+  for (const { x, z, y, dx, dz, half, span, water, rail: role, rails = [], walls } of bridges) {
+    // Thick stones with an arch on each side of the road, and what stands on top.
     const kit = kitAt(x, z), turn = Math.atan2(dx, dz), high = y - 0.1 - water + 1
     for (const side of walls) {
       const face = new THREE.Matrix4().makeRotationY(turn).setPosition(x + dz * side * half, water - 1, z - dx * side * half)
       kit.add('granite', new THREE.BoxGeometry(1.6, high, span + 10).translate(side * 0.55, high / 2, 0).applyMatrix4(face))
-      kit.add('granite', new THREE.BoxGeometry(0.4, 0.9, span + 5).translate(0, high + 0.4, 0).applyMatrix4(face))
       const r = Math.min(span / 2, high - 1.3), arches = Math.max(1, Math.round(span / (2 * r + 1)))
       if (r > 0.4) for (let i = 0; i < arches; i++) for (const [role, more, out] of [['stone', 0.35, 1.38], ['dark', 0, 1.41]] as const) kit.add(role === 'dark' ? 'dark' : 'granite', new THREE.CylinderGeometry(r + more, r + more, 0.06, 20, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(side * out, 1, (i - (arches - 1) / 2) * (2 * r + 1)).applyMatrix4(face), { tint: role === 'dark' ? 1 : 1.12 })
+    }
+    if (role) for (const line of rails) {
+      const at = (up: number) => line.map(([x, z, y]) => vec(x, y + up, z))
+      if (role === 'granite' || role === 'plaster') { kit.add(role, rail(at(-0.15), 0.4, 0.95), { id: 0.3 }); continue }
+      kit.add('plaster', rail(at(-0.25), 0.5, 0.4), { id: 0.3 })
+      // Blue ones have upright bars close together, the others three long ones.
+      for (const up of role === 'blue' ? [0.3, 1.05] : [0.4, 0.7, 1.05]) kit.add(role, rail(at(up), 0.07, 0.07), { id: 0.35 })
+      for (const p of line) kit.box(role, [0.08, 1, 0.08], [p[0], p[2] + 0.6, p[1]])
+      if (role === 'blue') line.slice(1).forEach(([x, z, y], i) => { for (let k = 1; k < 9; k++) kit.box(role, [0.03, 0.8, 0.03], [line[i][0] + (x - line[i][0]) * k / 9, line[i][2] + (y - line[i][2]) * k / 9 + 0.7, line[i][1] + (z - line[i][1]) * k / 9]) })
     }
   }
   houses.forEach(([x, z, high, low, length, depth, angle, kind, storeys, seen]) => {
@@ -142,11 +175,15 @@ export function buildThings({ ways, where, squares, posts, vines, ground, turbin
       }
       return drawMark(kind, length, depth, high - low + (kind === 'car' ? 0 : 0.6), rnd.next(), (role, shape, look) => kitAt(x, z).add(role, shape.applyMatrix4(place), look))
     }
-    const kit = kitAt(x, z), tall = storeys ? storeys * 2.7 + 0.4 : !kind ? 5 : length * depth > 85 && rnd.next() < 0.6 ? 5.6 : length * depth < 45 ? 2.4 : 3.1, stone = rnd.next() < (kind === 1 && length * depth < 90 ? 0.35 : 0.1)
+    const kit = kitAt(x, z), tall = storeys ? storeys * 2.7 + 0.4 : !kind ? length * depth > 60 ? 5 : 2.6 : length * depth > 85 && rnd.next() < (high - low > CELLAR ? 0.25 : 0.6) ? 5.6 : length * depth < 45 ? 2.4 : 3.1, stone = rnd.next() < (kind === 1 && length * depth < 90 ? 0.35 : 0.1)
     const face = new THREE.Matrix4().makeRotationY(angle).setPosition(x, high, z), id = rnd.next(), shade = rnd.next(), wall: Role = seen === 'mixed' ? 'plaster' : seen ?? (stone ? 'granite' : shade < 0.45 ? 'white' : shade < 0.88 ? 'plaster' : shade < 0.95 ? 'peach' : 'lime'), tint = rnd.between(0.9, 1.03)
     const add = (role: Role, g: THREE.BufferGeometry, look = {}) => kit.add(role, g.applyMatrix4(face), look)
     const base = high - low + 0.6, rise = Math.min(2.4, depth * 0.24), w = length - EAVES, d = depth - EAVES
     add(wall, new THREE.BoxGeometry(w, tall + base, d).translate(0, (tall - base) / 2, 0), { id, tint })
+    /** The ground just outside a wall is so low that the storey under the house shows. */
+    const opens = (u: number, v: number) => { const p = vec(u, 0, v).applyMatrix4(face); return high - ground(p.x, p.z) > CELLAR }
+    const front = [1, -1].map(side => opens(0, side * (d / 2 + 1))), end = [1, -1].map(side => opens(side * (w / 2 + 1), 0))
+    if (kind && [...front, ...end].some(Boolean) && wall !== 'granite' && rnd.next() < 0.6) add('granite', new THREE.BoxGeometry(w + 0.1, base, d + 0.1).translate(0, -base / 2, 0), { id: id + 0.3 })
     if (seen === 'mixed') add('granite', new THREE.BoxGeometry(w + 0.12, 2.8 + base, d + 0.12).translate(0, (2.8 - base) / 2, 0), { id: id + 0.3 })
     const cover: Role = kind === 2 ? 'slate' : kind ? 'roof' : 'metal', faded = { tint: rnd.between(0.76, 1.06) }
     if (kind && length < depth * 1.7 && rnd.next() < 0.45) {
@@ -172,14 +209,14 @@ export function buildThings({ ways, where, squares, posts, vines, ground, turbin
       const foot = at + wide / 2 + 3.4, clear = [foot, foot - 3].every(u => { const p = vec(u, 0, out + 0.6).applyMatrix4(face); return !where.covered(p.x, p.z, 1) })
       if (rnd.next() < 0.6 && clear) for (let i = 0; i < 12; i++) add('granite', new THREE.BoxGeometry(0.3, 2.7 * (1 - i / 12) + base, 1).translate(at + wide / 2 + (i + 0.5) * 0.29, (2.7 * (1 - i / 12) - base) / 2, out))
     }
-    if (w > 4) for (let floor = 0; floor * 2.7 + 2.3 < tall; floor++) for (const side of [1, -1]) {
+    if (w > 4) for (let floor = -1; floor * 2.7 + 2.3 < tall; floor++) for (const [k, side] of [1, -1].entries()) {
       const windows = Math.max(1, Math.floor(w / 2.9))
-      for (let i = 0; i < windows; i++) {
-        const u = (i + 0.5) / windows * w - w / 2, door = !floor && i === Math.floor(windows / 2) && side === 1, hh = door ? 2 : 1.15, y = door ? 1 : floor * 2.7 + 1.55
+      if (floor >= 0 || front[k]) for (let i = 0; i < windows; i++) {
+        const u = (i + 0.5) / windows * w - w / 2, door = i === Math.floor(windows / 2) && (floor ? floor < 0 : side === 1), hh = door ? 2 : 1.15, y = door ? floor * 2.7 + 1 : floor * 2.7 + 1.55
         add('line', new THREE.BoxGeometry(1.25, hh + 0.25, 0.08).translate(u, y, side * d / 2))
         add(door ? 'wood' : rnd.next() < 0.4 ? 'green' : 'glass', new THREE.BoxGeometry(1, hh, 0.14).translate(u, y, side * d / 2))
       }
-      const ends = d > 6 ? Math.floor(d / 4) : 0
+      const ends = d > 6 && (floor >= 0 || end[k]) ? Math.floor(d / 4) : 0
       for (let i = 0; i < ends; i++) {
         const u = (i + 0.5) / ends * d - d / 2, y = floor * 2.7 + 1.55
         add('line', new THREE.BoxGeometry(0.08, 1.4, 1.25).translate(side * w / 2, y, u))
@@ -190,6 +227,21 @@ export function buildThings({ ways, where, squares, posts, vines, ground, turbin
   })
   }
 
+  for (const row of pylons) row.forEach(([x, z, y], i) => {
+    const [a, b] = [row[Math.max(i - 1, 0)], row[Math.min(i + 1, row.length - 1)]], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = (b[1] - a[1]) / l, v = -(b[0] - a[0]) / l, kit = kitAt(x, z), high = 34
+    const at = (across: number, along: number, up: number) => vec(x + u * across - v * along, y + up, z + v * across + u * along)
+    // Four legs that lean together, crossed bars, and three arms.
+    for (const s of [1, -1]) for (const t of [1, -1]) {
+      kit.pole('metal', at(s * 3, t * 3, -1), at(s * 0.7, t * 0.7, high * 0.65), 0.14, 0.1, { tint: 0.8 }); kit.pole('metal', at(s * 0.7, t * 0.7, high * 0.65), at(0, 0, high), 0.1, 0.05, { tint: 0.8 })
+      for (let k = 0; k < 5; k++) { const p = k / 5, q = (k + 1) / 5, r = (k: number) => 3 - 2.3 * k, w = [p, q].map(k => k * high * 0.65); kit.pole('metal', at(s * r(p), t * r(p), w[0]), at(-s * r(q), t * r(q), w[1]), 0.05, 0.05, { tint: 0.8 }); kit.pole('metal', at(s * r(p), t * r(p), w[0]), at(s * r(q), -t * r(q), w[1]), 0.05, 0.05, { tint: 0.8 }) }
+    }
+    ARMS.forEach(([out, up]) => { kit.pole('metal', at(-out, 0, up), at(out, 0, up), 0.09, 0.09, { tint: 0.8 }) })
+    const next = row[i + 1]
+    if (next) for (const [out, up] of ARMS) for (const s of [1, -1]) {
+      const [c, d] = [b, row[Math.min(i + 2, row.length - 1)]], from = at(s * out, 0, up - 1.5), m = Math.hypot(d[0] - x, d[1] - z) || 1
+      wire(from, vec(c[0] + (d[1] - z) / m * s * out, c[2] + up - 1.5, c[1] - (d[0] - x) / m * s * out))
+    }
+  })
   for (const [x, z, y] of turbines) {
     const kit = kitAt(x, z), hub = vec(x, y + 78, z), turn = rnd.next() * 2
     kit.pole('line', vec(x, y - 5, z), hub, 2, 1.2, { id: 0.9 })

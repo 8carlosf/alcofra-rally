@@ -1,4 +1,5 @@
 import { FIELDS, Road } from '../road'
+import type { Role } from '../render/looks'
 import { groundHeight, type Tiles } from './ground'
 import { type Along, FIRST, type Sides } from './roadside'
 import type { Junction, Mouth, Ribbon } from './tarmac'
@@ -18,10 +19,10 @@ export interface Index {
   cells: number; square: number; far: Tiles['tiles']; squares: string[]; roads: Listed[]; tracks: Track[]
   /** Samples in roads.bin for each road, and then for each track. */
   counts: number[]
-  turbines: [x: number, z: number, y: number][]; places: [name: string, x: number, z: number][]
+  turbines: [x: number, z: number, y: number][]; /** The high voltage lines, from pylon to pylon. */ pylons: [x: number, z: number, y: number][][]; places: [name: string, x: number, z: number][]
 }
 /** Where a road crosses water: its middle and direction, half the width of the bridge, how wide the water is, and its level. */
-export interface Bridge { x: number; z: number; y: number; dx: number; dz: number; half: number; span: number; water: number; /** The sides that have a wall, 1 for the left. */ walls: (1 | -1)[] }
+export interface Bridge { x: number; z: number; y: number; dx: number; dz: number; half: number; span: number; water: number; /** A parapet of stone or plaster, or a railing in a colour, and its line on each side. */ rail?: Role; rails?: [x: number, z: number, y: number][][]; /** The sides with room for a wall, 1 for the left. */ walls: (1 | -1)[] }
 /** What a square of the map holds. */
 export interface Square {
   tiles: Tiles['tiles']; plants: number; /** Height of the lowest plant. */ low: number; junctions: Junction[]; ways: Ribbon[]
@@ -29,10 +30,12 @@ export interface Square {
   /** Rivers and streams, with half their width. */
   water: [x: number, z: number, y: number, half: number][][]
   bridges: Bridge[]
+  /** The motorway, which is only there to look at, and the decks of its bridges and of those over it, with half their width. */
+  motorway: Omit<Ribbon, 'track'>[]; decks: { half: number; points: [x: number, z: number, y: number][] }[]
 }
 /** A pole with wires. The lamp hangs over the road. */
 export interface Post { x: number; y: number; z: number; lamp?: { x: number; z: number } }
-export interface Loaded { ways: Way[]; where: Where; /** Rows of poles. */ posts: Post[][]; vines: { x: number; y: number; z: number }[]; /** Height of the ground. */ ground: (x: number, z: number) => number; tiles: Tiles; heights: Uint16Array; kinds: Uint8Array; plants: Float32Array; squares: Square[]; turbines: Index['turbines']; /** Whether a place is in one of the squares. */ shown: (x: number, z: number) => boolean }
+export interface Loaded { ways: Way[]; where: Where; /** Rows of poles. */ posts: Post[][]; vines: { x: number; y: number; z: number }[]; /** Height of the ground. */ ground: (x: number, z: number) => number; tiles: Tiles; heights: Uint16Array; kinds: Uint8Array; plants: Float32Array; squares: Square[]; turbines: Index['turbines']; pylons: Index['pylons']; /** Whether a place is in one of the squares. */ shown: (x: number, z: number) => boolean }
 
 /** The roads and tracks, as lines. */
 export function readRoads({ counts, roads, tracks }: Index, file: ArrayBuffer) {
@@ -60,11 +63,12 @@ export async function readMap(index: Index, roads: Road[], need: number[], get: 
   })
   const shown = (x: number, z: number) => inside.has(name(x, z)), ways = index.roads.map((road, i): Way => ({ ...road, road: roads[i], sides: road.sides ?? FIRST })), where = new Where(ways, squares, shown)
   // A wall that would stand on a road, as on a bend, is left out.
+  for (const { bridges } of squares) for (const b of bridges) b.rails = b.rails?.filter(line => !line.some(([x, z]) => where.covered(x, z, 0.3)))
   for (const { bridges } of squares) for (const b of bridges) b.walls = ([1, -1] as const).filter(side => [-1, -0.5, 0, 0.5, 1].every(k => { const along = k * (b.span / 2 + 2.5); return !where.covered(b.x + b.dz * side * b.half + b.dx * along, b.z - b.dx * side * b.half + b.dz * along, 0.3) }))
   const cleared = ways.map(way => ({ ...way, sides: clear(way, where, shown) })), ground = groundHeight({ cells: index.cells, tiles }, heights)
   return {
     ways: cleared, where, posts: standPosts(ways, squares, where, shown), vines: plantVines(cleared, squares, ground, shown), ground,
-    tiles: { cells: index.cells, tiles }, heights, kinds, plants, squares, turbines: index.turbines, shown,
+    tiles: { cells: index.cells, tiles }, heights, kinds, plants, squares, turbines: index.turbines, pylons: index.pylons, shown,
   }
 }
 

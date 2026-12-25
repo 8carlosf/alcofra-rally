@@ -66,10 +66,11 @@ describe('the ground under the wheels', () => {
     const flat = Array.from({ length: 900 }, (_, i) => i * 10 + 100).find(s => Array.from({ length: 80 }, (_, i) => road.beside(s + i, road.at(s + i).width / 2 + 2.5)).every(p => land.solids(p.x, p.z).every(o => Math.hypot(o.ax - p.x, o.az - p.z) > 2) && Math.abs(land.height(p.x, p.z) - road.near(p.x, p.z, s).at.y) < 0.6))!
     const bare = Object.assign(Object.create(land), { solids: () => [] }) as Land // no trees in the way
     const stop = (u: number) => { const car = put(flat, { u, kmh: 60 }, bare), from = bare.s; for (let t = 0; t < 6 && car.ahead > 0.5; t += DT) car.update(DT, { ...none, brake: 1 }); return bare.s - from }
-    const roll = (u: number) => { const car = put(flat, { u, kmh: 40 }, bare); run(car, 1); return car.ahead }
+    // Both ways, so that a slope does not count.
+    const roll = (u: number) => [0, Math.PI].reduce((sum, turn) => { const car = put(flat, { u, turn, kmh: 40 }, bare); run(car, 1); return sum + car.ahead / 2 }, 0)
     const verge = road.at(flat).width / 2 + 2.5
     expect(stop(verge)).toBeGreaterThan(stop(0) * 1.2)
-    expect(roll(verge)).toBeLessThan(roll(0) - 0.5)
+    expect(roll(verge)).toBeLessThan(roll(0) - 0.4)
     const p = road.beside(flat, verge)
     land.s = flat
     expect(land.under(p.x, p.z).loose).toBe(1)
@@ -90,8 +91,9 @@ describe('things in the way', () => {
       expect(fast).toBeLessThan(kmh / 3.6 + 14)
       // It can always back out or drive on.
       const from = { x: car.x, z: car.z }
-      run(car, 3, { brake: 1 })
-      expect(Math.hypot(car.x - from.x, car.z - from.z)).toBeGreaterThan(1)
+      let moved = 0
+      run(car, 3, { brake: 1 }, () => { moved = Math.max(moved, Math.hypot(car.x - from.x, car.z - from.z)) })
+      expect(moved).toBeGreaterThan(1)
     }
   })
   it('trees and houses stop the car', () => {

@@ -9,6 +9,7 @@ MARKS = {
     521868814: ("solar", 0),
     521842268: ("stone-chapel", 255),
     264645849: ("chapel", 255),
+    1278312557: ("bandstand", 210),
 }
 # Those without an outline there, measured in the open aerial photo: model, latitude, longitude, width, depth, front.
 MORE = [
@@ -17,6 +18,9 @@ MORE = [
     ("cross", 40.627523, -8.183772, 1.8, 1.8, 215),  # by the parish hall
     ("cemetery", 40.626742, -8.183972, 28.5, 75.5, 341),
     ("cemetery", 40.684763, -8.153418, 53, 43, 0),
+    ("cemetery", 40.654957, -8.154508, 20.5, 24.5, 93),
+    ("court", 40.637749, -8.199466, 44, 24, 146),  # by the road out of Alcofra
+    ("dolmen", 40.607662, -8.213551, 3.9, 3.4, 100),  # Anta da Arca, in the wood by the N230
     ("car", 40.630491, -8.188852, 1.7, 4.2, 50),
     ("car", 40.630215, -8.188568, 1.7, 4.2, 30),
     ("car", 40.630174, -8.188498, 1.7, 4.2, 70),

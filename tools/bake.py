@@ -2,16 +2,14 @@
 
 import glob, json, os, shutil, sys
 from multiprocessing import get_context
-import numpy as np, rasterio, shapely
-from pyproj import Transformer
-from rasterio.windows import from_bounds
-from scipy.ndimage import map_coordinates, gaussian_filter1d as gf, gaussian_filter, spline_filter, uniform_filter
+import numpy as np, shapely
+from scipy.ndimage import gaussian_filter1d as gf, uniform_filter
 from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 from shapely.geometry import Polygon
 from get import AREA
-import pack
+import hills, motorway, pack
 from junctions import KINDS as TOPS, NEAR, mesh, mouths, spread, surfaces
 from line import resample
 from photo import mosaic, R as PIXEL
@@ -24,37 +22,14 @@ if not ONLY:
     shutil.rmtree(OUT, ignore_errors=True)
 os.makedirs(OUT + "/squares", exist_ok=True)
 O = np.array(json.load(open(".cache/origin.json")))
-LL = Transformer.from_crs(3763, 4326, always_xy=True)
-with rasterio.open(".cache/glo30.tif") as d:
-    w = from_bounds(-8.42, 40.45, -7.96, 40.80, d.transform).round_offsets().round_lengths()
-    G = d.read(1, window=w).astype(float)
-    T = d.window_transform(w)
-G = gaussian_filter(G, 1.0)
-# The 30 m heights include tree tops. The official 25 m contours do not, so pull the heights towards them within about 100 m.
-a, b = np.zeros(G.shape), np.zeros(G.shape)
-contours = {f["id"]: f for n in glob.glob(".cache/area/contours_*.json") for f in json.load(open(n))["features"]}
-for f in contours.values():
-    g = f["geometry"]
-    for l in [g["coordinates"]] if g["type"] == "LineString" else g["coordinates"]:
-        l = shapely.get_coordinates(shapely.segmentize(shapely.LineString([p[:2] for p in l]), 2e-4))
-        c, r = (l[:, 0] - T.c) / T.a - 0.5, (l[:, 1] - T.f) / T.e - 0.5
-        e = f["properties"]["h_ortometr"] - map_coordinates(G, [r, c], order=1, mode="nearest")
-        k = (np.abs(e) < 40) & (c > 0) & (r > 0) & (c < G.shape[1] - 1) & (r < G.shape[0] - 1)
-        i = (r[k].round().astype(int), c[k].round().astype(int))
-        np.add.at(a, i, e[k])
-        np.add.at(b, i, 1)
-g = (100 / 30.9, 100 / 23.5)
-G += gaussian_filter(a, g) / (gaussian_filter(b, g) + 0.005)
-G = spline_filter(G, mode="nearest")
+base = hills.fit(hills.official())
 
-
-def base(P):
-    lo, la = LL.transform(P[:, 0], P[:, 1])
-    c = (lo - T.c) / T.a - 0.5
-    r = (la - T.f) / T.e - 0.5
-    return map_coordinates(G, [r, c], order=3, mode="nearest", prefilter=False)
-
-
+# Where the first road has open field or bushes instead of trees, from docs/road-notes.md: from, to, left 1 or right -1, letter.
+OPEN_SIDES = [
+    (1500, 1800, -1, "F"), (1900, 2200, -1, "F"), (2250, 2600, 1, "b"), (2250, 2600, -1, "F"), (3400, 3800, -1, "b"),
+    (3950, 4600, 1, "F"), (3950, 4600, -1, "F"), (4600, 5000, 1, "b"), (4600, 5000, -1, "b"), (5000, 5800, -1, "F"),
+    (7050, 7400, 1, "b"), (7850, 8600, 1, "b"), (7850, 8600, -1, "b"), (8600, 9000, 1, "b"),
+]
 # Cuttings seen in Street View that 30 m data cannot show: from, to, side (1 left), height, steepness. Judged by eye.
 CUTS = [
     (0, 120, 1, 1.6, 0.9),
@@ -102,10 +77,10 @@ class Road:
         self.N = np.c_[-self.d[:, 1], self.d[:, 0]]
         self.tree = cKDTree(self.C)
         self.box = self.C.min(0), self.C.max(0)
-        self.sides, banks = along(NOTES.get(id), self.length, np.median(self.W) < 5.2)
+        self.sides, banks, growth = along(NOTES.get(id), self.length, np.median(self.W) < 5.2)
         if id == "r00":
             # The first road has its notes in src/world/roadside.ts.
-            self.sides, banks = None, CUTS
+            self.sides, banks, growth = None, CUTS, OPEN_SIDES
         surface = np.zeros(self.n) if id == "r00" else np.array([next((p["fresh"] for p in self.sides["paint"] if s < p["to"]), 0) for s in np.arange(self.n) * self.step])
         self.kind = {-1: 1, -2: 2}.get(float(np.median(surface)), 0)
         self.Hs, self.Sl = np.zeros((2, self.n)), np.ones((2, self.n))
@@ -115,6 +90,10 @@ class Road:
             v = high * ss(sm, a - 12, a + 12) * (1 - ss(sm, b - 12, b + 12))
             m = v > self.Hs[k]
             self.Hs[k][m], self.Sl[k][m] = v[m], steep
+        # What grows beside it, on the left and on the right.
+        self.grow = np.full((2, self.n), " ")
+        for a, b, side, letter in growth:
+            self.grow[0 if side > 0 else 1, (sm >= a) & (sm < b)] = letter
 
     def near(self, P, reach=95):
         """Of the points within reach: which, how far along in samples, how far to the left, how far from the middle, the height of the road's surface and half its width there, and the closest sample."""
@@ -233,6 +212,13 @@ def ground_main(P):
     return g + change / np.maximum(w, 1e-30), e
 
 
+# Bus stops on the map. The first road has its own list.
+for e in OSM:
+    if e.get("tags", {}).get("highway") == "bus_stop":
+        p = np.array(motorway.F.transform(e["lon"], e["lat"]))
+        far, i, r = min(((*r.tree.query(p), r) for r in ROADS[1:]), key=lambda v: v[0])
+        if far < 9:
+            r.sides.setdefault("signs", []).append({"at": round(float(i * r.step), 1), "side": "left" if (p - r.C[i]) @ r.N[i] > 0 else "right", "kind": "bus"})
 ways = side_ways(C, tree)
 
 # Rivers and streams: they only ever run down, in a bed of their own.
@@ -286,7 +272,8 @@ for _ in range(60):  # downhill from piece to piece
             other, at = runs[into[a][0]][4], into[a][1]
             meet = min(meet, other[at])
             other[at:] = np.minimum(other[at:], z[-1])
-        z = np.minimum(z, meet + 0.3 * np.arange(len(z))[::-1])
+        # Mountain streams fall steeply: a gentler limit would dig them into the hill.
+        z = np.minimum(z, meet + 1.5 * np.arange(len(z))[::-1])
         first_at[run[0]] = min(first_at.get(run[0], np.inf), z[0])
         moved = max(moved, np.abs(z - run[4]).max())
         run[4] = z
@@ -313,6 +300,29 @@ for *_, Q, wide, z in runs:
             slant = max(abs(r.d[i, 0] * flow[1] - r.d[i, 1] * flow[0]) / np.hypot(*flow), 0.4)
             if r.h[i] - z[j] > 1.2:
                 bridges.append((p, {"x": round(float(p[0] - O[0]), 2), "z": round(float(O[1] - p[1]), 2), "y": round(float(r.h[i]), 2), "dx": round(float(r.d[i, 0]), 3), "dz": round(float(-r.d[i, 1]), 3), "half": round(float(r.W[i] / 2 + 1.25), 2), "span": round(float(wide[j]) * 2 / slant, 1), "water": round(float(z[j]), 2)}))
+def beside_bridge(P, z, half, long):
+    """The lines of what stands on both sides of a bridge, along the road over it."""
+    d = np.gradient(P, axis=0)
+    n = np.c_[-d[:, 1], d[:, 0]] / np.hypot(*d.T)[:, None]
+    k = np.linspace(0, len(P) - 1, max(round(long / 2), 2) + 1)
+    at = lambda v: np.interp(k, np.arange(len(P)), v)
+    return [[[round(float(x - O[0]), 2), round(float(O[1] - y), 2), round(float(h), 2)] for x, y, h in zip(at(P[:, 0] + s * half * n[:, 0]), at(P[:, 1] + s * half * n[:, 1]), at(z))] for s in (1, -1)]
+
+
+# What stands along the bridges, from Street View: road, about how far from its start, railing or parapet, how long. The others have nothing.
+RAILS = [("r04", 2644, "yellow", 26), ("r07", 8256, "blue", 26), ("r07", 8534, "blue", 14), ("r03", 9490, "metal", 18), ("r32", 378, "metal", 9), ("r03", 5598, "metal", 7), ("r03", 5302, "plaster", 6), ("r03", 6064, "plaster", 6)]
+for id, s, role, long in RAILS:
+    r = next(r for r in ROADS if r.id == id)
+    i = int(s / r.step)
+    near = min(bridges, key=lambda b: np.hypot(*(b[0] - r.C[i])))
+    assert np.hypot(*(near[0] - r.C[i])) < 12, (id, s)
+    i = r.tree.query(near[0])[1]
+    k = i - round(long / 2 / r.step), i + round(long / 2 / r.step) + 1
+    # The notes about walls beside the road end where the bridge begins.
+    a, b = i * r.step - long / 2 - 1, i * r.step + long / 2 + 1
+    for kind in ("walls", "hedges", "barriers"):
+        r.sides[kind] = [{**e, "from": max(e["from"], u), "to": min(e["to"], v)} for e in r.sides[kind] for u, v in ((0, a), (b, 1e6)) if min(e["to"], v) - max(e["from"], u) > 1]
+    near[1].update(rail=role, rails=beside_bridge(r.C[slice(*k)], r.h[slice(*k)], near[1]["half"], long))
 print("bridges", len(bridges))
 Zs = [gf(ground_main(Q)[0], 5, mode="nearest") for Q, _, _ in ways]
 LS = [np.arange(len(Q)) * 2.0 for Q, _, _ in ways]
@@ -365,11 +375,15 @@ for *_, line, wide, level_ in runs:
         way, flow = Q[i + 1] - Q[i - 1], line[min(j + 2, len(line) - 1)] - line[max(j - 2, 0)]
         way, flow = way / np.hypot(*way), flow / np.hypot(*flow)
         slant = max(abs(way[0] * flow[1] - way[1] * flow[0]), 0.4)
+        k = round((float(wide[j]) * 2 / slant + 5) / 4)  # lanes have a point every 2 m
         if z[i] - level_[j] > 1.2 and not any(np.hypot(*(Q[i] - p)) < 12 for p, _ in bridges):
-            bridges.append((Q[i], {"x": round(float(Q[i, 0] - O[0]), 2), "z": round(float(O[1] - Q[i, 1]), 2), "y": round(float(z[i]), 2), "dx": round(float(way[0]), 3), "dz": round(float(-way[1]), 3), "half": round(wd / 2 + 1, 2), "span": round(float(wide[j]) * 2 / slant, 1), "water": round(float(level_[j]), 2)}))
+            bridges.append((Q[i], {"x": round(float(Q[i, 0] - O[0]), 2), "z": round(float(O[1] - Q[i, 1]), 2), "y": round(float(z[i]), 2), "dx": round(float(way[0]), 3), "dz": round(float(-way[1]), 3), "half": round(wd / 2 + 1, 2), "span": round(float(wide[j]) * 2 / slant, 1), "water": round(float(level_[j]), 2), **({"rail": "granite", "rails": beside_bridge(Q[max(i - k, 0) : i + k + 1], z[max(i - k, 0) : i + k + 1], wd / 2 + 1, 4 * k)} if wide[j] * 2 / slant > 3.3 else {})}))
 print("bridges with those of the lanes", len(bridges))
+A25, crossings = motorway.build(base, [(r.C, r.h, True) for r in ROADS] + [(w[0], w[3], False) for w in ways])
+print("motorway", len(A25), "sides, crossed over by", len(crossings), "roads")
 (paved, setts, earth), bands = surfaces(ROADS, [w[:3] for w in ways])
 flat = shapely.union_all([paved, setts, earth])
+shapely.prepare(flat)
 
 
 def level(P):
@@ -387,8 +401,8 @@ under = flat.buffer(1.5)
 shapely.prepare(under)
 
 
-def height(P, sink=True, cell=1.0):
-    """Height of the ground. `cell` is how far apart its points are: wide ones need a wider dip, or the ground would cut through the side roads."""
+def height(P, sink=True, cell=1.0, yards=True):
+    """Height of the ground, level round the houses if `yards`. `cell` is how far apart its points are: wide ones need a wider dip, or the ground would cut through the side roads."""
     q, full = ground_main(P)
     ds, i = stree.query(P, k=3, distance_upper_bound=24)
     s = np.isfinite(ds[:, 2])
@@ -403,6 +417,11 @@ def height(P, sink=True, cell=1.0):
     verge = np.where((full[s] < 3.8) & (e > 0), q[s] - 0.15, -1e3)
     q[s] = q[s] * (1 - a) + (way - ((0.12 + 0.07 * cell) * (e < 0) if sink else 0)) * a
     q[s] = np.maximum(q[s], verge)
+    # The motorway cuts through the hills, also under the bridges over it, but its banks leave the roads free.
+    free = np.minimum(full, np.where(np.isfinite(ds), ds - SW[stree.query(P)[1]], 99))
+    before = q.copy()
+    q = motorway.ground(P, q, A25, size)
+    q = np.where(free < 1.5 + size, np.minimum(q, before), q)
     # The bed of the rivers and their banks, up to the walls of the bridges.
     dr, j = rtree.query(P, distance_upper_bound=60)
     m = np.isfinite(dr)
@@ -419,14 +438,67 @@ def height(P, sink=True, cell=1.0):
         gap[n] = 0.9 + 2.6 * ss(along[n] - k["span"] / 2, 1, 4)
     keep = ss(np.minimum(full[m] - gap, way - 1.2), 0, 0.6)
     q[m] = q[m] * (1 - keep) + np.minimum(q[m], bed) * keep
+    if yards:
+        free[m] = np.minimum(free[m], out - 1)
+        q = level_yards(P, q, np.minimum(full, free - size))
     if sink:
         u = shapely.contains_xy(under, P[:, 0], P[:, 1])
         if u.any():
+            # The lowest within a metre, as the paving is flat between its points.
             q[u] = np.minimum(q[u], level(P[u]) - 0.15)
+            u = shapely.contains_xy(flat, P[:, 0], P[:, 1])
+            for d in ([1, 0], [-1, 0], [0, 1], [0, -1]):
+                R = P[u] + d
+                q[u] = np.where(shapely.contains_xy(flat, R[:, 0], R[:, 1]), np.minimum(q[u], level(R) - 0.1), q[u])
         q -= 0.35 * np.clip((0.7 - full) / 0.5, 0, 1)
     return q
 
 
+# Houses stand level: the ground is cut away above them and filled up below. On a steep slope they have a lower storey that opens downhill.
+STOREY = 2.7
+hs = json.load(open(".cache/houses.json"))
+HB = np.array([h[:5] for h in hs])
+HE = np.c_[np.cos(HB[:, 4]), np.sin(HB[:, 4])]
+HF = np.c_[-HE[:, 1], HE[:, 0]]
+htree = cKDTree(HB[:, :2])
+sides = np.array([(a, b) for a in (-1, 0, 1) for b in (-1, 0, 1)]) / 2
+HP = HB[:, None, :2] + HE[:, None] * (sides[:, :1] * HB[:, None, 2:3]) + HF[:, None] * (sides[:, 1:] * HB[:, None, 3:4])
+HZ = height(HP.reshape(-1, 2), False, yards=False).reshape(-1, 9)
+FLOOR, CELLAR = np.zeros((2, len(hs)))
+for i, h in enumerate(hs):
+    low, high = HZ[i].min(), HZ[i].max()
+    if isinstance(h[5], str) or not h[5] or high - low < 2.4:  # churches and halls are level too, or stand on a base
+        FLOOR[i] = (low + high) / 2
+        CELLAR[i] = FLOOR[i] - (max(high - low - 5, 0) if h[5] else 0)
+        continue
+    FLOOR[i] = high - max(high - low - STOREY, 0) / 2
+    CELLAR[i] = FLOOR[i] - STOREY
+    if len(h) > 6:
+        # The storeys were counted from the road, which may run below the house.
+        side = HZ[i][[1, 3, 5, 7]][np.argmin(tree.query(HP[i][[1, 3, 5, 7]])[0])]
+        if side < (FLOOR[i] + CELLAR[i]) / 2:
+            if h[6] > 1:
+                h[6] -= 1
+            else:
+                FLOOR[i] = CELLAR[i]
+
+
+def level_yards(P, q, clear):
+    """The ground with the yards of the houses in it. `clear` is how far it is to a road: the yards end before it."""
+    d, i = htree.query(P, k=8, distance_upper_bound=45)
+    m = np.isfinite(d[:, 0]) & (clear > 0.5)
+    near, i, p = np.isfinite(d[m]), np.minimum(i[m], len(hs) - 1), P[m]
+    v = p[:, None] - HB[i, :2]
+    out = np.maximum(np.abs((v * HE[i]).sum(-1)) - HB[i, 2] / 2, np.abs((v * HF[i]).sum(-1)) - HB[i, 3] / 2)
+    out = np.where(near & ~np.isin(i, OPEN), np.maximum(out - 1.5, 0), 99)
+    w = (out + 0.3) ** -3.0
+    change = np.clip(q[m][:, None], CELLAR[i], FLOOR[i]) - q[m][:, None]
+    q = q.copy()
+    q[m] += (change * w * (1 - ss(out, 0, 5))).sum(1) / w.sum(1) * ss(clear[m], 1.9, 4.5)
+    return q
+
+
+OPEN = [i for i, h in enumerate(hs) if h[5] in ("cemetery", "cross", "car", "shelter")]
 CELLS, SQUARE, SPAN = 32, 1024, 32768
 # Names on the map of all roads.
 PLACES = ("Alcofra", "Cambra", "Carvalhal de Vermilhas", "Varzielas", "Espinho", "Mogueirães")
@@ -491,7 +563,6 @@ def cover(Q):
 lut = np.array([KINDS.index("woods")] + [kind(c) for c in codes[1:]], np.uint8)
 
 
-htree = cKDTree(np.array([h[:2] for h in json.load(open(".cache/houses.json"))]))
 
 
 def ground(tiles):
@@ -552,7 +623,6 @@ with open(OUT + "/far.bin", "wb") as f:
 print("far tiles", len(far), "squares", len(squares), flush=True)
 
 # plants
-hs = json.load(open(".cache/houses.json"))
 poly = [
     Polygon(
         [
@@ -578,6 +648,15 @@ tops = shapely.union_all([flat, *bands[: len(ROADS)]]).buffer(0.3)
 shapely.prepare(tops)
 EUC, PINE, OAK, OLIVE, CORK, BUSH, HEATHER, BRACKEN, TUFT, ROCK = range(10)
 codeof = lambda c: np.array([k[:1] or "0" for k in codes])[c]
+
+
+GROW, BANK = np.hstack([r.grow for r in ROADS]), np.hstack([r.Hs for r in ROADS])
+
+
+def beside(Q, i):
+    """What the notes say grows on this side of the road at sample i, and how high the bank is there."""
+    side = (((Q - C[i]) * N[i]).sum(1) < 0).astype(int)
+    return GROW[side, i], BANK[side, i]
 
 
 def species(c, q):
@@ -627,7 +706,8 @@ def plants(x0, y0):
     def clear(Q, D, i, gap):
         ds, k = stree.query(Q)
         dr, j = rtree.query(Q)
-        open_ = np.min([np.hypot(*(Q - p).T) - b["span"] / 2 for p, b in bridges], 0) > 10  # nothing hides a bridge
+        off = np.min([a.tree.query(Q)[0] - a.half[a.tree.query(Q)[1]] for a in A25], 0) > 4 + gap
+        open_ = off & (np.min([np.hypot(*(Q - p).T) - b["span"] / 2 for p, b in bridges], 0) > 10)  # nothing hides a bridge
         return open_ & (dr > RW[j] + 0.3 + gap / 2) & (D > W[i] / 2 + gap) & (ds > SW[k] + gap * 0.6) & ~shapely.contains_xy(houses, *Q.T) & ~shapely.contains_xy(tops, *Q.T)
 
     def put(Q, t, s):
@@ -637,6 +717,9 @@ def plants(x0, y0):
     for step, a, b, big in ((4.6, 0, 60, 1), (6.8, 60, 200, 1.12), (14, 200, 950, 1.7)):
         Q, D, i = scatter(step, a, b)
         m = clear(Q, D, i, 2.3)
+        Q, D, i = Q[m], D[m], i[m]
+        # No trees where the notes say field or bushes, up to 14 m from the road.
+        m = (D > W[i] / 2 + 14) | ~np.isin(beside(Q, i)[0], ["F", "b"])
         Q, D, i = Q[m], D[m], i[m]
         c = cover(Q)
         l = photo(Q)
@@ -650,11 +733,17 @@ def plants(x0, y0):
         put(Q, t, rng.uniform(0.72, 1.2, len(Q)) * big)
     Q, D, i = scatter(2.6, 0, 24)
     m = clear(Q, D, i, 1.9)
-    Q = Q[m]
+    Q, D, i = Q[m], D[m], i[m]
     k = codeof(cover(Q))
     l = photo(Q)
     p = np.select([k == "5", np.isin(k, ["6", "7"]), k == "1"], [0.42, 0.8, 0.22], 0.15)
-    m = rng.random(len(Q)) < np.where(l > 98, p * 0.25, p)
+    p = np.where(l > 98, p * 0.25, p)
+    # The notes know better than the photo, and the banks are never bare.
+    grow, bank = beside(Q, i)
+    close = D < W[i] / 2 + 14
+    p = np.where(close & (grow == "b"), 0.7, np.where(close & (grow == "F"), 0.06, p))
+    p = np.where((D < W[i] / 2 + 3 + bank * 1.5) & (bank > 0.7), np.maximum(p, 0.65), p)
+    m = rng.random(len(Q)) < p
     Q, k = Q[m], k[m]
     r = rng.random(len(Q))
     t = np.where(np.isin(k, ["6", "7"]), np.where(r < 0.1, ROCK, np.where(r < 0.72, HEATHER, BUSH)), np.where(r < 0.38, BRACKEN, np.where(r < 0.5, HEATHER, BUSH)))
@@ -673,13 +762,11 @@ def plants(x0, y0):
 # What goes into the squares: everything belongs to the one its middle lies in.
 rel = lambda p: [round(float(p[0] - O[0]), 2), round(float(O[1] - p[1]), 2)]
 here = lambda p, x, y: x <= p[0] < x + SQUARE and y <= p[1] < y + SQUARE
-H2 = []
-for q in hs:
-    e = np.array([np.cos(q[4]), np.sin(q[4])])
-    f = np.array([-e[1], e[0]])
-    H2.append([np.array(q[:2]) + e * a * q[2] / 2 + f * b * q[3] / 2 for a in (-1, 0, 1) for b in (-1, 0, 1)])
-z = height(np.array(H2).reshape(-1, 2), False).reshape(-1, 9)
-H2 = [(q, [*rel(q[:2]), round(float(z_.max()), 2), round(float(z_.min()), 2), round(q[2], 1), round(q[3], 1), round(q[4], 3), *q[5:]]) for q, z_ in zip(hs, z)]
+# Where the ground beside a house is now, at its lowest.
+low = height(HP.reshape(-1, 2), False).reshape(-1, 9).min(1)
+low = np.where(np.isin(np.arange(len(hs)), OPEN), HZ.min(1), np.minimum(low, FLOOR))
+top = np.where(np.isin(np.arange(len(hs)), OPEN), HZ.max(1), FLOOR)
+H2 = [(q, [*rel(q[:2]), round(float(a), 2), round(float(b), 2), round(q[2], 1), round(q[3], 1), round(q[4], 3), *q[5:]]) for q, a, b in zip(hs, top, low)]
 wires = []
 for e in OSM:
     if e["type"] == "way" and e.get("tags", {}).get("power") == "minor_line":
@@ -704,6 +791,28 @@ for *_, Q, wide, z in runs:
         k = np.arange(a, min(a + 61, len(Q)))
         if near[k].min() < 900:
             water.append((Q[k[len(k) // 2]], [[*rel(Q[i]), round(float(z[i]), 2), round(float(wide[i]) + 0.6, 2)] for i in k]))
+
+# The motorway in pieces, and the bridges: its own, and those of the roads over it. A deck is a line with half its width.
+carriageways, decks = [], []
+for a in A25:
+    for k in np.split(np.arange(len(a.C)), np.arange(40, len(a.C), 40)):
+        k = np.r_[k, min(k[-1] + 1, len(a.C) - 1)]
+        if tree.query(a.C[k])[0].min() < 1200:
+            carriageways.append((a.C[k[len(k) // 2]], {"width": round(float(2 * a.half[k].mean()), 1), "points": [[*rel(a.C[i]), round(float(a.h[i]), 2), 0] for i in k]}))
+    on = np.nonzero(a.bridge)[0]
+    for k in np.split(on, np.nonzero(np.diff(on) > 1)[0] + 1):
+        if len(k) > 1:
+            decks.append((a.C[k[len(k) // 2]], {"half": round(float(a.half[k].max()) + 0.7, 2), "points": [[*rel(a.C[i]), round(float(a.h[i]), 2)] for i in k]}))
+for p, Q, h, main in crossings:
+    i = np.hypot(*(Q - p).T).argmin()
+    k = np.arange(max(i - 40, 0), min(i + 41, len(Q)))
+    z = np.interp(k, np.arange(len(Q)), next(r.h if m else r[3] for r, m in [(r, True) for r in ROADS] + [(w, False) for w in ways] if (r.C if m else r[0]) is Q))
+    k, z = (v[z - height(Q[k], False) > 0.8] for v in (k, z))
+    half = next((r.W[i] / 2 for r in ROADS if r.C is Q), 2.3) + 1.4
+    if len(k) > 3 and not any(np.hypot(*(q - p)) < 40 for q, _ in decks):
+        decks.append((Q[i], {"half": round(float(half), 2), "points": [[*rel(Q[j]), round(float(v), 2)] for j, v in zip(k, z)]}))
+print("decks", len(decks))
+
 
 def square(at):
     """Writes the files of one square and returns its name."""
@@ -738,6 +847,8 @@ def square(at):
             "junctions": junctions,
             "ways": [w for p, w in ribbons if here(p, x, y)],
             "water": [w for p, w in water if here(p, x, y)],
+            "motorway": [m for p, m in carriageways if here(p, x, y)],
+            "decks": [d for p, d in decks if here(p, x, y)],
             "bridges": [b for p, b in bridges if here(p, x, y)],
             "houses": [v for q, v in H2 if here(q, x, y)],
             "lines": [v for p, v in wires if here(p, x, y)],
@@ -791,6 +902,15 @@ for k, r in enumerate(ROADS):
     others[0] = others[0].union(paved)
     ref = next((a["ref"][0] for a in AREA["roads"] if a["id"] == r.id and a["ref"]), "")
     info.append({"id": r.id, "name": ref, "count": r.n, "length": r.length, "drawn": [[round(a * r.step, 1), round(b * r.step, 1)] for a, b in r.part], "mouths": mouths(r.C, r.N, r.W, others, r.step), "sides": r.sides})
+# Pylons of the high voltage lines.
+pylons = []
+for e in OSM:
+    if e["type"] == "way" and e.get("tags", {}).get("power") == "line":
+        Q = xy(e)
+        near = np.nonzero(tree.query(Q)[0] < 4000)[0]
+        if len(near) > 1:
+            Q = Q[near[0] : near[-1] + 1]
+            pylons.append([[*rel(p), round(float(v), 1)] for p, v in zip(Q, height(Q, False))])
 wind = []
 for e in json.load(open(".cache/wind.json"))["elements"]:
     p = np.array([F.transform(e["lon"], e["lat"])])
@@ -807,6 +927,7 @@ json.dump(
         "tracks": tracks,
         "counts": [len(l) for l in samples],
         "turbines": wind,
+        "pylons": pylons,
         "places": [[e["tags"]["name"], *rel(F.transform(e["lon"], e["lat"]))] for e in OSM if e["type"] == "node" and e.get("tags", {}).get("name") in PLACES and "place" in e["tags"]],
     },
     open(OUT + "/world.json", "w"),

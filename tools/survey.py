@@ -27,11 +27,11 @@ def read(lines):
 
 
 def along(notes, length, lane):
-    """What stands beside one road. Each note holds until halfway to the next, but walls, hedges and vines end after REACH unless the next note has one too. Lanes have their walls right at the edge."""
+    """What stands beside one road, its banks, and what grows there: T, b or F as in the notes. Each note holds until halfway to the next, but walls, hedges and vines end after REACH unless the next note has one too. Lanes have their walls right at the edge."""
     if not notes:
         notes = [(length / 2, "s" if lane else "g", "-", {"left": [], "right": []})]
     out = {k: [] for k in ("paint", "walls", "hedges", "barriers", "vines", "poles", "gutters", "barns")}
-    banks = []
+    banks, growth = [], []
 
     def add(kind, a, b, **more):
         # Carries on from the note before when nothing changed.
@@ -46,6 +46,7 @@ def along(notes, length, lane):
         add("paint", a, b, edge=0.8 if "e" in paint else 0, centre=0.7 if "m" in paint else 0, fresh=SURFACE[top])
         for side, words in sides.items():
             letters = [w[0] for w in words]
+            growth += [(a, b, 1 if side == "left" else -1, letter) for letter in "TbF" if letter in letters][:1]
 
             def reach(same):
                 """How far something seen here goes on each way."""
@@ -69,7 +70,7 @@ def along(notes, length, lane):
                     out["barns"].append({"at": s, "side": side})
             if "p" in letters or "l" in letters:
                 add("poles", a, b, side=side, lamps="l" in letters)
-    return out, banks
+    return out, banks, growth
 
 
 NOTES = read(open("tools/survey.txt"))
@@ -77,11 +78,12 @@ NOTES = read(open("tools/survey.txt"))
 if __name__ == "__main__":
     n = read(["# legend", "r1 100 ge | W1.2 h2w p | K3 T", "r1 300 s- | W1.2 h.. | G".replace(" h..", ""), "r1 20 ge | b | x"])["r1"]
     assert [x[0] for x in n] == [20, 100, 300]
-    o, banks = along(n, 400, False)
+    o, banks, growth = along(n, 400, False)
+    assert growth == [(0, 60, 1, "b"), (60, 200, -1, "T")]
     assert o["walls"] == [{"from": 75, "to": 325, "side": "left", "height": 1.2, "role": "granite"}]
     assert [p["fresh"] for p in o["paint"]] == [0.35, -1] and o["paint"][0]["to"] == 200
     assert banks == [(60, 200, -1, 3, 1.7)] and o["barriers"][0]["from"] == 200 and o["barns"] == [{"at": 20, "side": "right"}]
     # A wall without another at the next note ends soon.
-    alone, _ = along(read(["r1 200 g- | W2 | F", "r1 400 g- | F | F"])["r1"], 600, False)
+    alone, *_ = along(read(["r1 200 g- | W2 | F", "r1 400 g- | F | F"])["r1"], 600, False)
     assert [(w["from"], w["to"]) for w in alone["walls"]] == [(175, 225)]
     print("notes", sum(map(len, NOTES.values())), "on", len(NOTES), "roads")

@@ -27,13 +27,29 @@ def get(name, *args):
 def basics():
     w, s, e, n = BOX.split(",")
     B = f"({s},{w},{n},{e});"
-    parts = ['way["highway"]', 'way["building"]', 'way["power"]', 'way["waterway"~"^(river|stream)$"]', 'way["natural"="water"]', 'node["place"]']
+    parts = ['way["highway"]', 'way["building"]', 'way["power"]', 'way["waterway"~"^(river|stream)$"]', 'way["natural"="water"]', 'node["place"]', 'node["highway"="bus_stop"]', 'node["historic"="wayside_cross"]']
     osm = "https://overpass-api.de/api/interpreter"
     get("area/osm.json", "--data-urlencode", "data=[out:json][timeout:60];(" + "".join(p + B for p in parts) + ");out body geom;", osm)
     get("wind.json", "--data-urlencode", 'data=[out:json][timeout:60];node["generator:source"="wind"](40.50,-8.32,40.72,-8.02);out body;', osm)
-    get("glo30.tif", "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N40_00_W009_00_DEM/Copernicus_DSM_COG_10_N40_00_W009_00_DEM.tif")
+    bare_ground()
+    # Outlines of buildings that Microsoft found in satellite pictures, for the part of the world with Alcofra in it.
+    get("buildings.csv.gz", "https://minedbuildings.z5.web.core.windows.net/global-buildings/2026-02-03/global-buildings.geojsonl/RegionName=Portugal/quadkey=033110100/part-00168-4feead82-d499-422b-94cb-c036c212127a.c000.csv.gz")
     pages("contours", "altimetria_curvas_nivel")
+    pages("spots", "altimetria_pontos")
     pages("cover", "cos2025v1")
+
+
+def bare_ground():
+    """Cuts the hills all round out of one file for the whole world."""
+    if os.path.exists(".cache/gedtm.tif"):
+        return
+    import rasterio
+    from rasterio.windows import from_bounds
+
+    with rasterio.open("/vsicurl/https://s3.opengeohub.org/global/dtm/v1.2/gedtm_rf_m_30m_s_20060101_20151231_go_epsg.4326.3855_v1.2.tif") as d:
+        w = from_bounds(-8.42, 40.45, -7.96, 40.80, d.transform).round_offsets().round_lengths()
+        with rasterio.open(".cache/gedtm.tif", "w", driver="GTiff", width=w.width, height=w.height, count=1, dtype="float32", crs=d.crs, transform=d.window_transform(w), compress="deflate") as o:
+            o.write(d.read(1, window=w), 1)
 
 
 def pages(name, collection):

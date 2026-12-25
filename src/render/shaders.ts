@@ -143,14 +143,22 @@ float stroke(float d, float half_) { float w = max(fwidth(d), .004); return clam
 void main() {
   vec3 n = normalize(gl_FrontFacing || vSort.x > .5 ? vNormal : -vNormal), colour = vTone;
   float fine = 1. - smoothstep(18., 60., vDepth);
-#if KIND == 0
+#if KIND == 0 || defined(VERGE)
   // Dry patches in the grass, bare earth on steep banks, rock on the steepest.
   float patch_ = fbm(vWorld.xz * .11) + .25 * (noise(vWorld.xz * 1.3) - .5) * fine;
   colour = mix(colour, mix(colour, uDry, .55), smoothstep(.5, .54, patch_));
   colour *= 1. - .12 * smoothstep(.64, .67, noise(vWorld.xz * 2.7)) * fine;
+#endif
+#ifdef VERGE
+  // Gravel along the tarmac, wide in some places and hardly any in others.
+  float gravel = .1 + 1.1 * smoothstep(.42, .72, fbm(vec2(vRoad.x * .035, vRoad.y * .01 + 4.))) + .35 * (noise(vWorld.xz * 1.6) - .5);
+  colour = mix(uDry, colour, smoothstep(gravel - .04, gravel + .04, abs(vRoad.y)));
+#endif
+#if KIND == 0
   float steep = 1. - n.y + .1 * (noise(vWorld.xz * .9 + vWorld.y * 1.7) - .5);
-  colour = mix(colour, uEarth, smoothstep(.17, .19, steep));
-  float rock = smoothstep(.36, .38, steep);
+  // Dry grass covers most of a bank, and earth shows in between.
+  colour = mix(colour, mix(uEarth, mix(colour, uDry, .5) * .93, smoothstep(.4, .44, fbm(vWorld.xz * .4 + vWorld.y * .3))), smoothstep(.17, .19, steep));
+  float rock = smoothstep(.4, .42, steep);
   if (rock > 0.) {
     // Slanting joints split the face into uneven blocks.
     vec2 joint = cells(vec2((vWorld.x + vWorld.z) * .5 + vWorld.y * .35, vWorld.y * 1.1));
