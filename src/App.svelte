@@ -2,7 +2,8 @@
   import { onMount } from 'svelte'
   import { CARS } from './car/cars'
   import { photos } from './car/photo'
-  import { CAMERAS, Ride } from './car/ride'
+  import { STYLES } from './car/drive'
+  import { Ride } from './car/ride'
   import { Sound } from './car/sound'
   import Controls from './Controls.svelte'
   import Dash from './Dash.svelte'
@@ -10,7 +11,9 @@
   import { BUTTONS, readPad } from './pad'
   import { TIMES, type Time } from './render/looks'
   import { View } from './render/view'
+  import Track from './Track.svelte'
   import type { Road } from './road'
+  import { BAKED, CAMERAS, readTune, type Setting, SLIDERS, START, type Tune, writeTune } from './tune'
   import { buildWorld, loadIndex, type World } from './world/world'
 
   const EYE = 1.25
@@ -27,7 +30,13 @@
   let car = $state(0), pictures = $state.raw<string[]>([])
   let ride = $state.raw<Ride>(), driven = $state(0), sound: Sound | undefined, muted = $state(false)
   /** The hidden menu for trying things out, opened with the ` key. */
-  let dev = $state(false), camera = $state(0)
+  let dev = $state(false)
+  /** Everything the sliders there set. It is kept for the next time. */
+  let tune = $state.raw(START)
+  try { tune = readTune(localStorage.getItem('tune')) } catch { /* the browser keeps nothing for this page */ }
+  const styles = Object.values(STYLES), cameras = Object.values(CAMERAS)
+  /** Which of these the sliders are set to, or -1 once one of them was moved. */
+  const chosen = (of: Partial<Tune>[]) => of.findIndex(one => Object.entries(one).every(([key, value]) => tune[key as Setting] === value))
   /** The list of controls is open, and the drive waits. */
   let help = $state(false)
   let dash = $state.raw({ kmh: 0, revs: 0, gear: 1, s: 0, done: false, name: '', x: 0, z: 0, heading: 0 }), rate = $state(0)
@@ -47,6 +56,7 @@
     const heading = Math.atan2(ahead.x - behind.x, ahead.z - behind.z), climb = Math.atan2(ahead.y - behind.y, Math.hypot(ahead.x - behind.x, ahead.z - behind.z))
     view.camera.position.set(at.x, at.y + EYE, at.z)
     view.zoom(62)
+    view.tilt(tune.tilt)
     view.camera.rotation.set(climb - 0.03 + tilt, heading + Math.PI + turn, 0, 'YXZ')
   }
 
@@ -124,6 +134,7 @@
     for (const key of fresh) for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key, cancelable: true }))
   }
   function drive(ride: Ride, dt: number) {
+    dt *= tune.pace
     const pad = gamepad(), stick = pad && readPad(pad)
     if (stick?.look.some(Boolean)) { ride.held = looks = true; ride.look(-3 * dt * stick.look[0], 2 * dt * stick.look[1]) }
     else if (looks) ride.held = looks = false
@@ -157,13 +168,31 @@
   }
   /** Puts the driver in the car that is picked. */
   function board() {
-    ride?.remove(); sound?.close()
+    ride?.remove()
+    // Or the message at the end of the last drive would still show, and driving freely has no end to name.
+    dash = { ...dash, done: false }
     ride = new Ride(view, world!.land, CARS[car])
     driven = car
-    ride.camera = CAMERAS[camera]
     ride.lights = time !== 'day'
-    sound = new Sound(CARS[car])
+    ride.tune(tune)
+    hear()
+  }
+  function hear() {
+    sound?.close()
+    sound = new Sound(CARS[driven], tune)
     sound.mute(muted)
+  }
+  /** Changes some settings, at once. */
+  function set(some: Partial<Tune>) {
+    tune = { ...tune, ...some }
+    ride?.tune(tune); sound?.tune(tune)
+    try { localStorage.setItem('tune', writeTune(tune)) } catch { /* the same */ }
+  }
+  /** Makes the engine anew, for what is part of its sound. That takes a moment, so not while a slider moves. */
+  function rebuild() {
+    if (!sound) return
+    hear()
+    sound.pause(mode !== 'drive' || help)
   }
   /** Picks a car. While driving it takes the place of the other one, standing still. */
   function swap(to: number) {
@@ -223,6 +252,8 @@
     // By place as well, as on many keyboards ` only makes accents.
     if (e.key === '`' || e.code === 'Backquote') { dev = !dev; e.preventDefault(); return }
     if (e.key === '?' || (help && e.key === 'Escape')) { showHelp(!help); e.preventDefault(); e.stopImmediatePropagation(); return }
+    // Held down, it closes only one thing.
+    if (e.key === 'Escape' && (dev || e.repeat)) { dev = false; e.preventDefault(); e.stopImmediatePropagation(); return }
     if (named(e) === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (!e.repeat) (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(console.error)
       e.preventDefault(); return
@@ -281,7 +312,7 @@
 {#if mode !== 'menu'}<p class="pointer-events-none fixed top-[max(8px,env(safe-area-inset-top))] right-(--right) rounded bg-ink/60 px-1.5 text-xs text-white tabular-nums">{rate} fps</p>{/if}
 {#if help}<Controls close={() => showHelp(false)} />{/if}
 {#if dev}
-  <section class="card fixed top-3 left-(--left) z-10 mr-(--right) max-w-4xl px-3 py-2 text-sm" aria-label="Dev menu">
+  <section class="card fixed top-3 left-(--left) z-10 mr-(--right) max-h-[calc(100%-24px)] max-w-2xl overflow-y-auto px-3 py-2 text-sm" aria-label="Dev menu">
     <h2 class="font-bold">Dev</h2>
     {#snippet row(label: string, names: string[], picked: number, pick: (i: number) => void)}
       <div class="mt-1 flex flex-wrap items-center gap-2" role="group" aria-label={label}>
@@ -292,9 +323,34 @@
         {/each}
       </div>
     {/snippet}
-    {@render row('Camera', CAMERAS.map(c => c.name), camera, i => { camera = i; if (ride) ride.camera = CAMERAS[i] })}
+    {@render row('Camera', Object.keys(CAMERAS), chosen(cameras), i => set(cameras[i]))}
     {@render row('Time', times, times.indexOf(time), i => setTime(times[i]))}
     {@render row('Car', CARS.map(c => c.name), car, swap)}
+    {@render row('Feel', Object.keys(STYLES), chosen(styles), i => set(styles[i]))}
+    {#if index && mode === 'drive' && !world!.route}
+      <details class="mt-1" name="sliders">
+        <summary class="w-fit cursor-pointer font-semibold">Jump to a place</summary>
+        {@render row('Place', index.index.places.map(([name]) => name), -1, i => { const [, x, z] = index!.index.places[i]; ride!.jump(x, z) })}
+        <p class="mt-1">Or click on the map, to go to the nearest road.</p>
+        <div class="mt-1 flex h-80 gap-4"><Track index={index.index} roads={index.roads} go={(x, z) => ride!.jump(x, z)} /></div>
+      </details>
+    {/if}
+    {#each Object.entries(SLIDERS) as [group, sliders] (group)}
+      <!-- The shared name keeps only one open, so that the road stays in view. -->
+      <details class="mt-1" name="sliders">
+        <summary class="w-fit cursor-pointer font-semibold">{group}</summary>
+        <div class="grid gap-x-6 sm:grid-cols-2">
+          {#each Object.entries(sliders) as [key, [name, start, least, most]] (key)}
+            <label class="flex items-center gap-2 {tune[key as Setting] === start ? '' : 'font-semibold'}"><span class="w-32">{name}</span>
+              <input class="w-28 accent-teal" type="range" min={least} max={most} step="0.01" value={tune[key as Setting]} oninput={e => set({ [key]: e.currentTarget.valueAsNumber })} onchange={e => { if (BAKED.includes(key as Setting)) rebuild(); e.currentTarget.blur() }} /><span class="w-9 text-right tabular-nums">{tune[key as Setting].toFixed(2)}</span></label>
+          {/each}
+        </div>
+      </details>
+    {/each}
+    <div class="mt-2 flex flex-wrap gap-2">
+      <button class="button px-3 py-1" onclick={e => { set(START); rebuild(); e.currentTarget.blur() }}>Reset all sliders</button>
+      <button class="button px-3 py-1" onclick={e => { navigator.clipboard.writeText(writeTune(tune)).catch(console.error); e.currentTarget.blur() }}>Copy what I changed</button>
+    </div>
     {#if mode !== 'watch'}<button class="button mt-2 px-3 py-1" onclick={() => open(watch)} disabled={loading || !index}>Watch the road</button>{/if}
     {#if road && (mode !== 'drive' || world!.route)}
       <label class="mt-2 flex items-center gap-2">Place <input class="w-80 max-w-[50vw] accent-red" type="range" min="0" max={road.length} step="1" value={spot} oninput={e => jump(e.currentTarget.valueAsNumber)} /><span class="w-16 text-right whitespace-nowrap tabular-nums">{(spot / 1000).toFixed(2)} km</span></label>

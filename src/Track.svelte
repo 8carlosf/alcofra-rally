@@ -2,7 +2,11 @@
   import type { Road } from './road'
   import type { Index } from './world/map'
 
-  let { index, roads, picked }: { index: Index; /** The lines of all roads and then of the tracks. */ roads: Road[]; /** None is every road. */ picked?: Index['tracks'][number] } = $props()
+  let { index, roads, picked, go }: { index: Index; /** The lines of all roads and then of the tracks. */ roads: Road[]; /** None is every road. */ picked?: Index['tracks'][number]; /** Called with the place that is clicked. */ go?: (x: number, z: number) => void } = $props()
+  function click(e: MouseEvent & { currentTarget: SVGSVGElement }) {
+    const { x, y } = new DOMPoint(e.clientX, e.clientY).matrixTransform(e.currentTarget.getScreenCTM()!.inverse())
+    go?.(x, y)
+  }
   const EDGE = 350, PROFILE = { width: 260, height: 64 }
   const line = (points: number[][]) => `M${points.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L')}`
   const along = (road: Road, step: number) => { const count = Math.max(Math.ceil(road.length / step), 1); return Array.from({ length: count + 1 }, (_, i) => road.at(road.length * i / count)) }
@@ -21,8 +25,9 @@
   })
 </script>
 
-<!-- North is up. -->
-<svg viewBox={map.box.join(' ')} style:aspect-ratio="{map.box[2]} / {map.box[3]}" class="h-full min-w-0 shrink rounded-lg border-2 border-ink bg-[#a9c47f]" role="img" aria-label={picked ? `Map of the track from ${picked.from} to ${picked.to}` : 'Map of all roads'}>
+<!-- North is up. Where a click does something, buttons beside the map do the same for the keyboard. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<svg viewBox={map.box.join(' ')} style:aspect-ratio="{map.box[2]} / {map.box[3]}" onclick={click} class="{go ? 'cursor-crosshair' : ''} h-full min-w-0 shrink rounded-lg border-2 border-ink bg-[#a9c47f]" role="img" aria-label={picked ? `Map of the track from ${picked.from} to ${picked.to}` : 'Map of all roads'}>
   <path d={all} class="fill-none stroke-[#e9dcb8]" stroke-width={26 * map.size} />
   <path d={map.road} class="fill-none stroke-ink" stroke-width={(picked ? 110 : 62) * map.size} stroke-linejoin="round" stroke-linecap="round" />
   <path d={map.road} class="fill-none stroke-white" stroke-width={(picked ? 58 : 30) * map.size} stroke-linejoin="round" stroke-linecap="round" />

@@ -59,7 +59,8 @@ export class View {
     ...uniforms({ tColour: this.surfaces.textures[0], tInfo: this.surfaces.textures[2], tAo: this.aoTarget.texture, uSunDir: this.sun, uDiscDir: this.disc }),
     ...this.air, ...this.beams,
   })
-  private finishPass = pass(finishFragment, { ...this.shared, ...uniforms({ tImage: this.image.texture }) })
+  private blur = { value: 0 }
+  private finishPass = pass(finishFragment, { ...this.shared, ...uniforms({ tImage: this.image.texture }), uTilt: this.blur })
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false })
@@ -111,6 +112,9 @@ export class View {
     }))
     return m
   }
+
+  /** Blurs the top and the bottom of the picture, so that the world looks like a model. 0 is not at all. */
+  tilt(much: number) { this.blur.value = much }
 
   /** Sets the angle of view, in degrees from top to bottom. */
   zoom(fov: number) {

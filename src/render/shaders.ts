@@ -379,6 +379,7 @@ export const finishFragment = /* glsl */ `
 in vec2 vUv; out vec4 o;
 uniform sampler2D tImage;
 uniform vec2 uSize;
+uniform float uTilt;
 float luma(vec3 c) { return dot(sqrt(c), vec3(.3, .6, .1)); }
 vec3 smoothEdges(vec2 uv) {
   vec2 q = 1. / uSize;
@@ -393,7 +394,17 @@ vec3 smoothEdges(vec2 uv) {
   float l = luma(wide);
   return l < lo || l > hi ? near : wide;
 }
+// Like a lens that is tilted: sharp in a band across the middle, where the car is, and softer above and below.
+vec3 soften(vec2 uv, float radius) {
+  vec3 sum = vec3(0);
+  for (int i = 0; i < 64; i++) {
+    float a = float(i) * 2.39996, r = radius * sqrt((float(i) + .5) / 64.);
+    sum += min(textureLod(tImage, uv + r * vec2(cos(a), sin(a)) / uSize, 0.).rgb, 1.);
+  }
+  return sum / 64.;
+}
 void main() {
-  vec3 c = clamp(smoothEdges(vUv), 0., 1.);
+  float radius = uTilt * .015 * uSize.y * smoothstep(.1, .5, abs(vUv.y - .46));
+  vec3 c = clamp(radius < .7 ? smoothEdges(vUv) : soften(vUv, radius), 0., 1.);
   o = vec4(mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)), 1.);
 }`

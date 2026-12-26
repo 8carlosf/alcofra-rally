@@ -45,10 +45,35 @@ export interface Controls { gas: number; brake: number; steer: number; handbrake
 const G = 9.81
 /** What the two small fours share. The real ones are weak for these hills, so they get more power. */
 export const FOUR = { tuned: 1.4, idle: 90, clutch: 330, best: 400, wide: 315, peak: 586, down: 290, up: 650, heavy: 0.03, red: 6000 }
-/** Tyre grip, about a fifth better than a good road tyre of the time. */
-const GRIP = 1.1
-/** Off the tarmac: share of the grip that is lost when the wheels turn at DIG metres a second or faster, how much of that is lost when they hardly turn and bite into the ground, and how much of the weight drags. */
-const LOOSE = 0.4, DIG = 10, BITTEN = 0.1, SOFT = 0.08
+/** How driving feels, the same for every car. */
+export interface Feel {
+  /** Tyre grip, and that of the rear against the front: lower slides sooner. */
+  grip: number; rear: number
+  /** Share of the grip that is lost off the tarmac when the wheels turn at DIG metres a second or faster. */
+  loose: number
+  /** How suddenly a tyre lets go: at 1 it holds as well sliding as not, at 1.45 it keeps three quarters, at 1.7 less than half. */
+  fade: number
+  /** How far past the grip the steering goes, and how quickly the wheels turn, in radians a second. */
+  lock: number; quick: number
+  /** Help: how strongly the car steers into a slide by itself, and turns the way the driver asked. */
+  catches: number; calm: number
+  /** How quickly the car comes to travel the way it points, without losing speed. Real cars do not do that. */
+  carve: number
+  /** Times the power and the brakes of the car. */
+  power: number; brakes: number
+}
+export const STYLES = {
+  /** Real weight and tyres, with some help. The grip is about a fifth better than a good road tyre of the time. */
+  Natural: { grip: 1.1, rear: 0.99, loose: 0.4, fade: 1.45, lock: 0.2, quick: 3.5, catches: 0.8, calm: 1.5, carve: 0, power: 1, brakes: 1 },
+  /** Goes where it points, and hardly slides. */
+  Arcade: { grip: 1.5, rear: 1.1, loose: 0.2, fade: 1.2, lock: 0.12, quick: 5, catches: 0.6, calm: 5, carve: 4, power: 1.15, brakes: 1.3 },
+  /** Swings its tail out early, and holds long slides that hardly cost speed. */
+  Drift: { grip: 1.2, rear: 0.8, loose: 0.3, fade: 1.1, lock: 0.35, quick: 4.5, catches: 0.9, calm: 1, carve: 0.8, power: 1.25, brakes: 1 },
+  /** Nothing helps the driver. */
+  Raw: { grip: 1, rear: 1, loose: 0.45, fade: 1.6, lock: 0.12, quick: 2.5, catches: 0, calm: 0, carve: 0, power: 1, brakes: 1 },
+} satisfies Record<string, Feel>
+/** Off the tarmac: the speed of the wheels where all of `loose` is lost, how much of that is lost when they hardly turn and bite into the ground, and how much of the weight drags. */
+const DIG = 10, BITTEN = 0.1, SOFT = 0.08
 /** Running into something: how much of the speed comes back, and how much scraping along it slows. */
 const BOUNCE = 0.2, SCRAPE = 0.25
 /** Height of the weight, air and rolling drag, share of the power that reaches the road. */
@@ -67,11 +92,9 @@ const REVERSE = 6, STEP = 1 / 240
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b)
 const toward = (x: number, to: number, most: number) => x + clamp(to - x, -most, most)
 
-/** Share of its grip a tyre gives for how much it slips: all of it at 0.2 (12 degrees sideways), three quarters when it slides freely. */
-const tyre = (slip: number) => Math.sin(1.45 * Math.atan(9 * slip))
+/** Share of its grip a tyre gives for how much it slips: all of it at 0.2 (12 degrees sideways), and by `fade` how much when it slides freely. */
+const tyre = (slip: number, fade: number) => Math.sin(fade * Math.atan(9 * slip))
 const FULL = 0.21
-/** Rear grip against the front, how far past the grip the steering goes, and how strongly the car helps to hold a slide and to end it. */
-const STEADY = 0.99, EAGER = 0.2, CATCH = 0.8, CALM = 1.5
 /** Share of its most torque an engine gives at a speed. */
 const torque = ({ best, wide, up }: Engine, speed: number) => speed > up + 30 ? 0 : 1 - 0.35 * ((speed - best) / wide) ** 2
 
@@ -82,6 +105,7 @@ const torque = ({ best, wide, up }: Engine, speed: number) => speed > up + 30 ? 
  * shortcut: the wheels never leave the ground, upgrade when crests should make the car jump.
  */
 export class Drive {
+  feel: Feel = STYLES.Natural
   x = 0; z = 0
   /** Direction the car points in, about the upright axis: 0 is along +z, more is to the left. */
   heading = 0
@@ -181,7 +205,7 @@ export class Drive {
 
   /** Force of the engine at the tyres, and how heavy the tyres and the engine are to spin up. Changes gear by itself. */
   private drive(go: number, backwards: boolean, pressed = false, held = false) {
-    const { engine, size: { wheel: radius }, gears, converter = 1 } = this.specs, { power, tuned, idle, clutch, peak, down, up, heavy } = engine, ratio = gears[this.gear], share = DRIVE * tuned * power / (peak * torque(engine, peak))
+    const { engine, size: { wheel: radius }, gears, converter = 1 } = this.specs, { power, tuned, idle, clutch, peak, down, up, heavy } = engine, ratio = gears[this.gear], share = DRIVE * this.feel.power * tuned * power / (peak * torque(engine, peak))
     const tied = Math.max(Math.abs(this.rear) / radius * ratio, go ? clutch : idle)
     this.open = pressed || (this.open && this.engine !== tied)
     this.engine = pressed ? toward(this.engine, idle + go * (up - idle), REV * STEP) : this.open ? toward(this.engine, tied, DUMP * STEP) : tied
@@ -204,16 +228,16 @@ export class Drive {
 
   private step({ gas, brake, steer, handbrake, clutch }: Controls) {
     this.stand()
-    const { mass, size: { wheelbase: L }, front, grip = 1, fronts = 0, tame, air = AIR, brakes } = this.specs, u = this.ahead, v = this.left, speed = Math.hypot(u, v)
+    const { mass, size: { wheelbase: L }, front, grip = 1, fronts = 0, tame, air = AIR, brakes } = this.specs, { feel } = this, hold = brakes.hold * feel.brakes, u = this.ahead, v = this.left, speed = Math.hypot(u, v)
     // Distances from the weight to the axles, and the load on each. It moves back under gas and forward under braking.
     const a = L * (1 - front), b = L * front, shift = clamp(mass * this.pull.ahead * HEIGHT / L, -0.4 * mass * G * front, 0.4 * mass * G * front)
-    const [looseF, looseR] = this.loose, lost = (wheel: number) => LOOSE * (BITTEN + (1 - BITTEN) * Math.min(Math.abs(wheel) / DIG, 1)), holds = GRIP * grip * (1 - lost(u) * looseF)
-    const gripF = holds * (mass * G * front - shift), holdsR = GRIP * grip * (1 - lost(Math.max(Math.abs(u), Math.abs(this.rear))) * looseR) * STEADY, gripR = holdsR * (mass * G * (1 - front) + shift)
+    const [looseF, looseR] = this.loose, lost = (wheel: number) => feel.loose * (BITTEN + (1 - BITTEN) * Math.min(Math.abs(wheel) / DIG, 1)), holds = feel.grip * grip * (1 - lost(u) * looseF)
+    const gripF = holds * (mass * G * front - shift), holdsR = feel.grip * grip * (1 - lost(Math.max(Math.abs(u), Math.abs(this.rear))) * looseR) * feel.rear, gripR = holdsR * (mass * G * (1 - front) + shift)
 
     // The front wheels turn quickly, a little further than the grip allows at this speed, and into a slide by themselves.
-    const most = Math.min(0.6, Math.atan(L * holds * G / Math.max(u * u, 1)) + EAGER)
+    const most = Math.min(0.6, Math.atan(L * holds * G / Math.max(u * u, 1)) + feel.lock)
     const drift = u > 3 ? Math.atan2(v, u) : 0, slide = Math.sign(drift) * Math.max(Math.abs(drift) - 0.08, 0)
-    this.steer = toward(this.steer, clamp(steer * most + CATCH * slide, -0.7, 0.7), 3.5 * STEP)
+    this.steer = toward(this.steer, clamp(steer * most + feel.catches * slide, -0.7, 0.7), feel.quick * STEP)
 
     // The brake pedal turns into reverse once the car has stopped, and the other way round.
     const backwards = u < -0.1 || (u < 0.1 && brake > 0 && gas === 0), go = backwards ? brake : gas, stop = backwards ? gas : brake
@@ -233,19 +257,19 @@ export class Drive {
     const pace = Math.max(Math.abs(u), Math.abs(this.rear), 3), slipR = Math.atan2(v - b * this.turn, Math.abs(u))
     if (handbrake && !held) this.rear = 0
     const along = (this.rear - u) / pace, slip = Math.max(Math.hypot(along, slipR), 1e-6)
-    const alongR = gripR * tyre(slip) * along / slip, pushR = -gripR * tyre(slip) * slipR / slip
+    const alongR = gripR * tyre(slip, feel.fade) * along / slip, pushR = -gripR * tyre(slip, feel.fade) * slipR / slip
     if (!handbrake || held) {
       const spin = Math.sign(this.rear) * Math.min(Math.abs(this.rear) / 0.2, 1)
-      const drag = spin * (Math.min(stop * brakes.hold / holdsR, share - 0.05) * gripR + (go ? 0 : 0.03 * mass * G))
+      const drag = spin * (Math.min(stop * hold / holdsR, share - 0.05) * gripR + (go ? 0 : 0.03 * mass * G))
       const engine = backwards ? (u > -REVERSE ? -force : 0) : force
       // Divided by how stiff the tyre is as well, or it would shake at low speed.
       this.rear += (engine - drag - alongR) * STEP / (weight + STEP * (13 * gripR / pace + (stop ? 5 * gripR : 0.15 * mass * G)))
     }
 
     // Brakes that press harder than the tyres hold drag the front ones along, unless ABS lets go in time.
-    const locks = stop > 0 && speed > 2 && stop * brakes.hold > share * holds
-    const brakeF = -way * Math.min(stop * brakes.hold / holds, share) * gripF, slipF = Math.atan2(v + a * this.turn, Math.abs(u)) - this.steer * Math.sign(u)
-    const pushF = -gripF * Math.sqrt(1 - ((brakeF + pullF) / gripF) ** 2) * tyre(slipF)
+    const locks = stop > 0 && speed > 2 && stop * hold > share * holds
+    const brakeF = -way * Math.min(stop * hold / holds, share) * gripF, slipF = Math.atan2(v + a * this.turn, Math.abs(u)) - this.steer * Math.sign(u)
+    const pushF = -gripF * Math.sqrt(1 - ((brakeF + pullF) / gripF) ** 2) * tyre(slipF, feel.fade)
     const onward = held ? 0 : (brakeF + pullF + alongR - pushF * Math.sin(this.steer) - air * u * Math.abs(u) - way * (ROLLING + SOFT * (looseF + looseR) / 2) * mass * G) / mass
     const across = (pushF * Math.cos(this.steer) + pushR) / mass
     // Help: the turn is drawn gently towards the one the driver asked for, and past 35 degrees of slide the nose is pulled back.
@@ -254,7 +278,12 @@ export class Drive {
     const hill = -G / Math.sqrt(1 + this.grade ** 2 + this.lean ** 2)
     this.ahead += (onward + hill * this.grade + this.turn * v) * STEP
     this.left += (across + hill * this.lean - this.turn * u) * STEP
-    this.turn += ((a * pushF * Math.cos(this.steer) - b * pushR) / (mass * a * b) + CALM * (asked - this.turn) + 12 * Math.sign(drift) * Math.max(Math.abs(drift) - 0.6, 0)) * STEP
+    this.turn += ((a * pushF * Math.cos(this.steer) - b * pushR) / (mass * a * b) + feel.calm * (asked - this.turn) + 12 * Math.sign(drift) * Math.max(Math.abs(drift) - 0.6, 0)) * STEP
+
+    if (feel.carve && u > 1) {
+      const swing = feel.carve * drift * STEP, c = Math.cos(swing), s = Math.sin(swing), { ahead, left } = this
+      this.ahead = ahead * c + left * s; this.left = left * c - ahead * s
+    }
 
     // Slip angles mean nothing near standstill, so there the car simply follows its front wheels.
     const free = clamp((speed - 1) / 3, 0, 1), follow = this.ahead * Math.tan(this.steer) / L

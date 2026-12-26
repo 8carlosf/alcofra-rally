@@ -12,6 +12,8 @@ export interface Fuel {
  * the same situation: only whether it bangs then, and how often, is luck. The hotter it is, the more pops.
  */
 export class Pops {
+  /** Times the usual chance. */
+  often = 1
   private hot = 0; private gas = 0; private gear = 0; private due = 0; private left = 0
   constructor(private fuel: Fuel | undefined, private red: number, private random = Math.random) {}
 
@@ -21,7 +23,7 @@ export class Pops {
     this.gear = gear; this.gas = gas
     this.hot += (gas * Math.min(Math.max((revs / this.red - 0.35) / 0.4, 0), 1) - this.hot) * Math.min(1, dt / (gas < 0.2 ? 1.1 : 0.5))
     if (!fuel) return 0
-    if (this.hot > 0.5 && (lifted || up) && random() < (lifted ? fuel.lift : fuel.shift)) {
+    if (this.hot > 0.5 && (lifted || up) && random() < this.often * (lifted ? fuel.lift : fuel.shift)) {
       // It takes a moment to run down the pipe.
       this.due = 0.07; this.left = lifted ? Math.floor(4 * this.hot * random()) : 0
       // That used up the fuel, so it takes some gas before the next one.

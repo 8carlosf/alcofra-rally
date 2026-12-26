@@ -1,3 +1,4 @@
+import type { Tune } from '../tune'
 import type { Moves } from './car'
 import type { Drive } from './drive'
 import type { Choice } from './cars'
@@ -11,8 +12,12 @@ const clamp = (x: number) => Math.min(Math.max(x, 0), 1)
 export class Sound {
   private context = new AudioContext({ sampleRate: RATE })
   private out = this.context.createGain()
+  /** Each kind of sound has a volume of its own, and there is one for everything. */
+  private volume = this.context.createGain()
+  private motor = this.context.createGain(); private popping = this.context.createGain(); private tyres = this.context.createGain(); private going = this.context.createGain(); private knocks = this.context.createGain()
+  private depth = this.context.createGain()
   /** What the engine and its exhaust play into. */
-  private engine = new BiquadFilterNode(this.context, { type: 'lowshelf', frequency: 190, gain: 8 })
+  private engine = new BiquadFilterNode(this.context, { type: 'lowshelf', frequency: 190 })
   private bangs: AudioBuffer[]
   private steps: number[]
   private loops: { rpm: number; step: number; gas: number; source: AudioBufferSourceNode; gain: GainNode }[]
@@ -20,22 +25,26 @@ export class Sound {
   private squeal: GainNode[]; private gravel: GainNode; private road: GainNode; private wind: GainNode; private scrape: GainNode; private rub: GainNode; private squeak: GainNode
   private load = 0; private gear = 0; private shift = 0; private quiet = 0
 
-  constructor(private choice: Choice) {
-    const { voice, specs: { engine: { red } } } = choice
+  constructor(private choice: Choice, tune: Tune) {
+    const { specs: { engine: { red } } } = choice, { intake, ticking, turbo = 0 } = choice.voice
+    const voice = { ...choice.voice, intake: intake * tune.intake, ticking: ticking * tune.valves, turbo: turbo * tune.turbo }
     // Only holds back the peaks. Pressed harder, everything sounds equally loud and flat.
     const { context, out, noise, engine } = this, level = new DynamicsCompressorNode(context, { threshold: -10, ratio: 6, attack: 0.002, release: 0.12 })
-    out.connect(level).connect(context.destination)
+    out.connect(level).connect(this.volume).connect(context.destination)
+    for (const part of [this.tyres, this.going, this.knocks]) part.connect(out)
+    for (const part of [this.motor, this.popping]) part.connect(engine)
+    this.tune(tune)
     const data = noise.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
     // The ground, the car and the trees send the sound of the engine back, a little different to each ear. That gives it depth.
-    const echo = context.createBuffer(2, RATE * 0.4, RATE), depth = new GainNode(context, { gain: 0.45 })
+    const echo = context.createBuffer(2, RATE * 0.4, RATE)
     for (const ear of [0, 1]) {
       let low = 0
       const wave = echo.getChannelData(ear)
       for (let i = 0; i < wave.length; i++) wave[i] = (low += 0.25 * (Math.random() * 2 - 1 - low)) * Math.exp(-i / RATE / 0.07)
     }
     engine.connect(out)
-    engine.connect(new ConvolverNode(context, { buffer: echo })).connect(depth).connect(out)
+    engine.connect(new ConvolverNode(context, { buffer: echo })).connect(this.depth).connect(out)
     this.bangs = (voice.fuel ? [1, 2, 3, 4] : []).map(seed => { const wave = bang(voice, seed), buffer = context.createBuffer(1, wave.length, RATE); buffer.copyToChannel(wave, 0); return buffer })
     // One step past the red is enough.
     this.steps = STEPS.slice(0, 1 + STEPS.findLastIndex(s => s < red + 300))
@@ -46,14 +55,19 @@ export class Sound {
       // All start together and are kept in time, so mixed loops never cancel out.
       return { rpm, step, gas, source: this.play(buffer, start), gain: context.createGain() }
     }))
-    for (const { source, gain } of this.loops) { gain.gain.value = 0; source.connect(gain).connect(engine) }
-    this.squeal = [780, 1130].map(hz => this.hiss('bandpass', hz, 14))
-    this.gravel = this.hiss('lowpass', 700, 0.7)
-    this.road = this.hiss('lowpass', 210, 0.7)
-    this.wind = this.hiss('lowpass', 330, 0.5)
-    this.scrape = this.hiss('bandpass', 2300, 2)
-    this.rub = this.hiss('bandpass', 420, 0.8)
-    this.squeak = this.hiss('bandpass', 2450, 45)
+    for (const { source, gain } of this.loops) { gain.gain.value = 0; source.connect(gain).connect(this.motor) }
+    this.squeal = [780, 1130].map(hz => this.hiss('bandpass', hz, 14, this.tyres))
+    this.gravel = this.hiss('lowpass', 700, 0.7, this.tyres)
+    this.road = this.hiss('lowpass', 210, 0.7, this.going)
+    this.wind = this.hiss('lowpass', 330, 0.5, this.going)
+    this.scrape = this.hiss('bandpass', 2300, 2, this.knocks)
+    this.rub = this.hiss('bandpass', 420, 0.8, this.knocks)
+    this.squeak = this.hiss('bandpass', 2450, 45, this.knocks)
+  }
+
+  /** Takes the settings of the dev menu. Those that shape the engine itself need a new Sound. */
+  tune({ volume, engine, pops, tyres, road, knocks, bass, echo }: Tune) {
+    for (const [{ gain }, to] of [[this.volume, volume], [this.motor, engine], [this.popping, pops], [this.tyres, tyres], [this.going, road], [this.knocks, knocks], [this.engine, bass], [this.depth, echo]] as const) gain.setTargetAtTime(to, this.context.currentTime, 0.02)
   }
 
   private play(buffer: AudioBuffer, at = 0) {
@@ -65,9 +79,9 @@ export class Sound {
   }
 
   /** Noise with a colour, silent until it is turned up. */
-  private hiss(type: BiquadFilterType, frequency: number, Q: number) {
+  private hiss(type: BiquadFilterType, frequency: number, Q: number, into: GainNode) {
     const filter = new BiquadFilterNode(this.context, { type, frequency, Q }), gain = new GainNode(this.context, { gain: 0 })
-    this.play(this.noise).connect(filter).connect(gain).connect(this.out)
+    this.play(this.noise).connect(filter).connect(gain).connect(into)
     return gain
   }
 
@@ -100,18 +114,18 @@ export class Sound {
   /** Fuel that goes off in the exhaust. */
   private pop(strength: number) {
     const source = new AudioBufferSourceNode(this.context, { buffer: this.bangs[Math.floor(Math.random() * this.bangs.length)], playbackRate: 0.85 + 0.4 * Math.random() })
-    source.connect(new GainNode(this.context, { gain: 0.9 * strength * this.choice.voice.fuel!.loud })).connect(this.engine)
+    source.connect(new GainNode(this.context, { gain: 0.9 * strength * this.choice.voice.fuel!.loud })).connect(this.popping)
     source.start()
   }
 
   /** The bang of running into something. */
   private thump(strength: number) {
-    const { context, noise, out } = this, now = context.currentTime
+    const { context, noise, knocks } = this, now = context.currentTime
     for (const [type, frequency, last, loud] of [['lowpass', 170, 0.25, 2.2], ['bandpass', 1500, 0.09, 0.5]] as const) {
       const source = new AudioBufferSourceNode(context, { buffer: noise }), gain = context.createGain()
       gain.gain.setValueAtTime(loud * (0.25 + 0.75 * strength), now)
       gain.gain.exponentialRampToValueAtTime(0.001, now + last)
-      source.connect(new BiquadFilterNode(context, { type, frequency })).connect(gain).connect(out)
+      source.connect(new BiquadFilterNode(context, { type, frequency })).connect(gain).connect(knocks)
       source.start(now, Math.random())
       source.stop(now + last)
     }

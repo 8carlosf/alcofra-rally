@@ -30,9 +30,10 @@ export class Kit {
     const g = source.index ? source.toNonIndexed() : source
     for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'to' && name !== 'bend') g.deleteAttribute(name)
     const info = new Float32Array(g.attributes.position.count * 2)
-    for (let i = 0; i < info.length; i += 2) info.set([tint, id], i)
+    for (let i = 0; i < info.length; i += 2) { info[i] = tint; info[i + 1] = id }
     g.setAttribute('info', new THREE.BufferAttribute(info, 2))
-    this.parts.set(role, [...(this.parts.get(role) ?? []), g])
+    const list = this.parts.get(role)
+    if (list) list.push(g); else this.parts.set(role, [g])
     return this
   }
 
@@ -60,8 +61,9 @@ export class Kit {
 export function mix(parts: (readonly [Role, THREE.BufferGeometry])[]) {
   return mergeGeometries(parts.map(([role, g]) => {
     const count = g.attributes.position.count, { r, g: green, b } = new THREE.Color(COLOURS[role]), leaf = LEAVES.includes(role) ? 1 : 0, stone = role === 'granite' ? 1 : 0
-    g.setAttribute('paint', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [r, green, b]).flat(), 3))
-    return g.setAttribute('sort', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [leaf, stone]).flat(), 2))
+    const paint = new Float32Array(count * 3), sort = new Float32Array(count * 2)
+    for (let i = 0; i < count; i++) { paint[i * 3] = r; paint[i * 3 + 1] = green; paint[i * 3 + 2] = b; sort[i * 2] = leaf; sort[i * 2 + 1] = stone }
+    return g.setAttribute('paint', new THREE.BufferAttribute(paint, 3)).setAttribute('sort', new THREE.BufferAttribute(sort, 2))
   }))
 }
 

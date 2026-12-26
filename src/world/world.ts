@@ -22,13 +22,17 @@ export async function loadIndex() {
 
 /** Loads some squares of the map and builds what is seen there. */
 export async function buildScene(view: View, { index, roads }: Awaited<ReturnType<typeof loadIndex>>, squares: number[]) {
-  const map = await readMap(index, roads, squares, get), material = view.material.bind(view), horizon = new Horizon()
-  return {
-    map,
-    scene: new THREE.Group().add(buildTarmac(map, material('road'), material('verge')), buildSideRoads(map.squares, map.where, material('road'), material('earth'), material('water')), buildThings(map, material)),
-    ground: new Ground(map.tiles, map.heights, map.kinds, horizon, material('ground'), view.shadowOf.GROUND),
-    plants: new Plants(map.plants, horizon, role => view.material(role, true), view.shadowOf.PLANT),
-  }
+  const map = await readMap(index, roads, squares, get), material = view.material.bind(view), horizon = new Horizon(), scene = new THREE.Group()
+  // Building takes seconds, so the page gets a turn between the parts.
+  const breathe = () => new Promise(done => setTimeout(done))
+  await breathe()
+  scene.add(buildTarmac(map, material('road'), material('verge')), buildSideRoads(map.squares, map.where, material('road'), material('earth'), material('water')))
+  await breathe()
+  scene.add(buildThings(map, material))
+  await breathe()
+  const ground = new Ground(map.tiles, map.heights, map.kinds, horizon, material('ground'), view.shadowOf.GROUND)
+  await breathe()
+  return { map, scene, ground, plants: new Plants(map.plants, horizon, role => view.material(role, true), view.shadowOf.PLANT) }
 }
 
 /** Loads what one track needs and builds it, or everything for driving freely. */

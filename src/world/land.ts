@@ -114,6 +114,13 @@ export class Land {
     for (const [a, b, s] of this.marks) { const d = (a - x) ** 2 + (b - z) ** 2; if (d < far) { far = d; this.s = s } }
   }
 
+  /** The place on any road that is closest to a point, however far off. */
+  closest(x: number, z: number): Land['on'] {
+    let far = Infinity, best = this.on
+    this.ways.forEach(({ road }, which) => { for (let s = 0; s <= road.length; s += 10) { const p = road.at(s), d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < far) { far = d; best = { which, s } } } })
+    return best
+  }
+
   /** Whether a place is further than this from every part of the track. Never so when driving freely. */
   strayed(x: number, z: number, far: number) { return !!this.route && this.marks.every(([a, b]) => Math.hypot(a - x, b - z) > far) }
 

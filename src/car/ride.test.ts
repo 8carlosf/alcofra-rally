@@ -2,11 +2,12 @@ import * as THREE from 'three'
 import { expect, it } from 'vitest'
 import { index, load, newLand, road } from '../baked'
 import type { View } from '../render/view'
+import { CAMERAS } from '../tune'
 import { CARS } from './cars'
 import { pilot } from './pilot'
-import { CAMERAS, Ride } from './ride'
+import { Ride } from './ride'
 
-const DT = 1 / 30, view = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), material: () => new THREE.MeshBasicMaterial(), zoom: () => {} } as unknown as View
+const DT = 1 / 30, view = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), material: () => new THREE.MeshBasicMaterial(), zoom: () => {}, tilt: () => {} } as unknown as View
 const none = { gas: 0, brake: 0, steer: 0, handbrake: false }
 
 it.each(CARS.map(car => [car.name, car] as const))('the %s reaches the end and stops there, with the camera above the ground all the way', (_, choice) => {
@@ -14,7 +15,7 @@ it.each(CARS.map(car => [car.name, car] as const))('the %s reaches the end and s
   for (let t = 0; t < 900 && !ride.done; t += DT) {
     ride.update(DT, pilot(road, drive, land.s))
     expect(eye.y - land.height(eye.x, eye.z), `camera at ${land.s}`).toBeGreaterThan(0.69)
-    expect(Math.hypot(eye.x - drive.x, eye.z - drive.z), `camera at ${land.s}`).toBeCloseTo(CAMERAS[0].behind)
+    expect(Math.hypot(eye.x - drive.x, eye.z - drive.z), `camera at ${land.s}`).toBeCloseTo(CAMERAS.Far.behind)
   }
   expect(ride.done).toBe(true)
   for (let t = 0; t < 5; t += DT) ride.update(DT, { ...none, gas: 1 })
@@ -109,4 +110,15 @@ it('puts a car that is far from the track back on it, but not when driving freel
   expect(far(ride, 200)).toBeGreaterThan(150)
   expect(far(ride, 600)).toBeLessThan(5)
   expect(far(new Ride(view, (await load()).land(), CARS[0]), 600)).toBeGreaterThan(500)
+})
+
+it('jumps to the road nearest to any place on the map', async () => {
+  const { map, land } = await load(), ride = new Ride(view, land(), CARS[0])
+  for (const [name, x, z] of [...index.places, ['off the map', 9000, 9000] as const]) {
+    ride.jump(x, z)
+    const least = Math.min(...map.ways.flatMap(({ road }) => Array.from({ length: Math.ceil(road.length / 10) }, (_, i) => { const p = road.at(i * 10); return Math.hypot(p.x - x, p.z - z) })))
+    expect(Math.hypot(ride.drive.x - x, ride.drive.z - z), name).toBeLessThan(least + 20)
+    ride.update(DT, none)
+    expect(map.where.covered(ride.drive.x, ride.drive.z, 0), name).toBe(true)
+  }
 })

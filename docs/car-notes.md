@@ -162,19 +162,18 @@ What to tune:
 
 | Number | Where | What it does |
 |---|---|---|
-| `GRIP` 1.1 | `drive.ts` | grip on tarmac |
-| `STEADY` 0.99 | `drive.ts` | grip of the rear against the front: lower slides sooner |
-| `CATCH` 0.8, `CALM` 1.5 | `drive.ts` | how much the car helps to hold a slide and to end it |
+| `STYLES` | `drive.ts` | four ways the driving can feel, for every car: Natural, which is the usual one, Arcade, Drift and Raw. Each sets the grip, the balance, how suddenly tyres let go, the steering and how much the car helps |
+| `SLIDERS` | `src/tune.ts` | everything the dev menu can change while driving, with where it starts |
 | `tuned` 1.4 in `FOUR`, 1 for the El Camino | `drive.ts`, the file of each car | power against the real engine |
 | `clutch`, `down`, `up` | the same | engine speeds where the clutch slips and where it changes gear |
 | `SETTLE` 1.5, `SPUN` 5, `EARNED` 0.5, `ROOM` 0.8 | `drive.ts` | keep the gearbox from going up and down all the time, on hills and with spinning wheels |
 | `BEGIN` 0.65, `CAUGHT` 1.15 | `drive.ts` | at a start, the shares of `clutch` where the revs you hear begin and where the wheels have caught up. The pull does not change |
 | `REV` 1500, `DUMP` 800, `BITE` 1.8 | `drive.ts` | with the clutch: how quickly the engine picks up, how quickly it drops when let go, and how much harder it pulls then |
-| `LOOSE` 0.4, `SOFT` 0.08 | `drive.ts` | grip lost and drag off the tarmac |
+| `SOFT` 0.08 | `drive.ts` | drag off the tarmac |
 | `DIG` 10, `BITTEN` 0.1 | `drive.ts` | wheel speed in m/s where all of that grip is lost, and the share lost when the wheels hardly turn |
 | `BOUNCE` 0.2, `SCRAPE` 0.25 | `drive.ts` | how a wall throws the car back and slows it |
 | `BUMP` 0.02, `CLIFF` 1.05 | `land.ts` | height of the bumps, and how steep the ground must be to stop the car |
-| `CAMERAS`, `SWING` | `ride.ts` | the two cameras, and how late they swing round. The ` key switches between them |
+| `CAMERAS` | `tune.ts` | the three cameras. The high one has some tilt shift. The ` key switches between them |
 | `BACK` 0.5, `FASTER` 0.12 | `ride.ts` | how quickly the camera goes back after looking round, at a standstill and for each m/s |
 
 Metres to stop from 100 km/h on the flat, in the model. Only four are set to a measured car: the R8 ([35.6](https://www.autohome.com.cn/511/5940/3/Section.html)), the F40 ([36.3 from 60 mph](https://fastestlaps.com/models/ferrari-f40), about 39 from 100 km/h), the McLaren ([39 from 60 mph](https://fastestlaps.com/models/mclaren-f1), about 42) and the Miata ([51 to 54 from 70 mph](https://forum.miata.net/vb/showthread.php?t=352088), about 40 to 43, a forum on a later one). The rest are guesses by age and tyres. Brakes do not get hot and fade.

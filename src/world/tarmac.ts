@@ -77,10 +77,12 @@ const SKIRT = { out: 0.7, down: 0.7 }
 
 /** Earth sloping down from every edge of a flat shape that no other road covers. Triangles face up. */
 function skirt(position: number[], index: number[], where: Where) {
-  const id = (i: number) => `${position[i * 3].toFixed(2)},${position[i * 3 + 2].toFixed(2)}`, edges = new Map<string, [number, number]>()
+  // Points at the same place, to the centimetre, get the same number.
+  const places = new Map<string, number>(), edges = new Map<number, [number, number]>(), count = position.length / 3
+  const id = Array.from({ length: count }, (_, i) => { const key = `${position[i * 3].toFixed(2)},${position[i * 3 + 2].toFixed(2)}`, known = places.get(key); if (known === undefined) places.set(key, i); return known ?? i })
   for (let i = 0; i < index.length; i += 3) for (let k = 0; k < 3; k++) {
-    const a = index[i + k], b = index[i + (k + 1) % 3], other = `${id(b)};${id(a)}`
-    if (!edges.delete(other)) edges.set(`${id(a)};${id(b)}`, [a, b])
+    const a = index[i + k], b = index[i + (k + 1) % 3]
+    if (!edges.delete(id[b] * count + id[a])) edges.set(id[a] * count + id[b], [a, b])
   }
   const to: number[] = [], faces: number[] = []
   for (const [a, b] of edges.values()) {
@@ -105,8 +107,9 @@ export function buildSideRoads(squares: Pick<Square, 'ways' | 'junctions' | 'wat
       const g = new THREE.BufferGeometry(), points = position.length / 3
       g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-      g.setAttribute('look', new THREE.Float32BufferAttribute(Array.from({ length: points }, () => [painted, painted, kind === 1 ? -1 : 0, half]).flat(), 4))
-      g.setAttribute('info', new THREE.Float32BufferAttribute(Array.from({ length: points }, () => [1, 0.5]).flat(), 2))
+      const same = (...values: number[]) => new THREE.BufferAttribute(Float32Array.from({ length: points * values.length }, (_, i) => values[i % values.length]), values.length)
+      g.setAttribute('look', same(painted, painted, kind === 1 ? -1 : 0, half))
+      g.setAttribute('info', same(1, 0.5))
       g.setIndex(index)
       g.computeVertexNormals()
       shapes[kind === 3 ? 2 : kind === 2 ? 1 : 0].push(g)

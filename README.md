@@ -30,7 +30,7 @@ The menu also sets the time of day: day, dusk or night, with T or the Y button t
 
 In the menu the D-pad picks the car and the track, and A starts. The pad must be one the browser knows as a standard gamepad, as Xbox and PlayStation ones are. Browsers do not count its buttons as a click, so a drive started with it may stay silent until you press a key or click once.
 
-The ` key opens a hidden menu for trying things out. It switches between two cameras, and its slider jumps to any place along the road, with the car while driving.
+The ` key opens a hidden menu for trying things out. It switches between three cameras and four ways of driving, and has sliders for the handling, each kind of sound, and the camera. They stay as you leave them until you press Reset. On the open roads you can jump to a place by its name, or by clicking on a map. On a track a slider jumps to any place along the road, with the car while driving.
 
 **Watch the road** in the hidden menu travels the track that is picked without a car. Drag to look around. Space plays and pauses, the left and right arrow keys move along the road, and the long slider jumps anywhere.
 

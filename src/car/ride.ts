@@ -2,17 +2,13 @@ import * as THREE from 'three'
 import type { View } from '../render/view'
 import type { Land } from '../world/land'
 import type { Car, Moves } from './car'
+import { START as USUAL, type Tune } from '../tune'
 import type { Choice } from './cars'
 import { Drive, type Controls } from './drive'
 import { Pops } from './pops'
 
-/** The cameras to choose from: angle of view, metres behind the car and above it, and the point it looks at, ahead of the car and up. */
-export const CAMERAS = [
-  { name: 'Far', fov: 45, behind: 8.4, above: 2.4, ahead: 0, up: 1 },
-  { name: 'Close', fov: 62, behind: 6.2, above: 2.1, ahead: 2, up: 0.9 },
-]
-/** Least height above the ground, and how quickly the camera swings round. */
-const CLEAR = 0.7, SWING = 4
+/** Least height above the ground. */
+const CLEAR = 0.7
 /** After looking round, the camera goes back this quickly at a standstill, and more for each m/s. */
 const BACK = 0.5, FASTER = 0.12
 /** Where the drive begins, and how far from the end it is over. */
@@ -34,7 +30,7 @@ export class Ride {
   done = false
   lights = false
   moves!: Moves
-  camera = CAMERAS[0]
+  private tuned!: Tune
   /** The camera is being turned by hand. */
   held = false
   /** How far it is turned round the car and up. */
@@ -45,16 +41,24 @@ export class Ride {
   private angle = 0
   private climb = 0
 
-  constructor(private view: View, readonly land: Land, choice: Choice) {
+  constructor(private view: View, readonly land: Land, private choice: Choice) {
     this.drive = new Drive(choice.specs, land)
     this.revs = choice.specs.engine.idle * 30 / Math.PI
     this.car = choice.build(view.material.bind(view))
-    this.car.flame = choice.voice.fuel?.flame ?? 0
     this.pops = new Pops(choice.voice.fuel, choice.specs.engine.red)
+    this.tune(USUAL)
     this.car.group.rotation.order = 'YXZ'
     view.scene.add(this.car.group, this.car.trail)
     if (land.route) this.put(START)
     else { land.on = { which: 0, s: MIDDLE }; this.put() }
+  }
+
+  /** Takes the settings of the dev menu. */
+  tune(to: Tune) {
+    this.tuned = this.drive.feel = to
+    this.pops.often = to.often
+    this.car.sway = to.sway
+    this.car.flame = (this.choice.voice.fuel?.flame ?? 0) * to.flames
   }
 
   /** Puts the car on the middle of the road, pointing the right way. Starts a track again from the beginning once its end is reached. Without a track it is the nearest road, the way the car was going. */
@@ -69,6 +73,12 @@ export class Ride {
     this.climb = grade
     this.turn = this.tilt = 0
     this.update(0, { gas: 0, brake: 0, steer: 0, handbrake: false })
+  }
+
+  /** Goes to the road closest to a point on the map, when driving freely. */
+  jump(x: number, z: number) {
+    this.land.on = this.land.closest(x, z)
+    this.put()
   }
 
   update(dt: number, controls: Controls) {
@@ -96,7 +106,7 @@ export class Ride {
 
   /** The camera swings round a little late, so slides show, and stays above the ground. */
   private follow(dt: number) {
-    const { drive, land, view: { camera }, camera: { fov, behind, above, ahead, up } } = this, late = Math.min(1, dt * SWING)
+    const { drive, land, view: { camera }, tuned: { fov, behind, above, ahead, up, tilt, swing } } = this, late = Math.min(1, dt * swing)
     this.angle += (drive.heading - this.angle) * late
     this.climb += (drive.grade - this.climb) * late
     if (!this.held) { const back = Math.exp(-dt * (BACK + FASTER * Math.abs(drive.ahead))); this.turn *= back; this.tilt *= back }
@@ -109,6 +119,7 @@ export class Ride {
     camera.position.set(x, Math.max(drive.y + high, land.height(x, z) + CLEAR), z)
     camera.lookAt(drive.x + s * ahead, drive.y + up + climb * ahead, drive.z + c * ahead)
     this.view.zoom(fov)
+    this.view.tilt(tilt)
   }
 
   show(on: boolean) {

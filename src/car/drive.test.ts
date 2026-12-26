@@ -4,7 +4,7 @@ import { ALPINE_SPECS } from './alpine'
 import { AUDI_SPECS } from './audi'
 import { BMW_SPECS } from './bmw'
 import { CARS } from './cars'
-import { Drive, FOUR, type Controls, type Specs } from './drive'
+import { Drive, FOUR, STYLES, type Controls, type Specs } from './drive'
 import { ELCAMINO_SPECS } from './elcamino'
 import { F40_SPECS } from './f40'
 import { MAZDA_SPECS } from './mazda'
@@ -225,5 +225,17 @@ it('no car goes back down right after it changed up, on road or dirt, flat or up
       if (car.gear < gear) expect(t - up, `${name}, loose ${loose}, slope ${slope}`).toBeGreaterThan(1.4)
       gear = car.gear
     }
+  }
+})
+
+it('the styles slide as much as their names say, for every car', () => {
+  for (const { name, specs } of CARS) {
+    const widest = (feel: keyof typeof STYLES) => { const { car, run } = start(specs, 100); car.feel = STYLES[feel]; return run(3, { steer: 1, gas: 1 }) }
+    const [arcade, natural, drift, raw] = [widest('Arcade'), widest('Natural'), widest('Drift'), widest('Raw')]
+    expect(arcade, name).toBeLessThan(5)
+    expect(natural, name).toBeGreaterThan(arcade)
+    expect(drift, name).toBeGreaterThan(natural)
+    // Loose, but it can still be driven.
+    expect(Math.max(drift, raw), name).toBeLessThan(60)
   }
 })

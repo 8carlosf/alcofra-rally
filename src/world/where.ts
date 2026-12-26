@@ -73,7 +73,7 @@ export class Where {
   /** Whether any road is here, or within a gap. */
   covered(x: number, z: number, gap: number) {
     if (this.near(x, z).some(spot => spot.out < gap)) return true
-    for (let i = 0; i < 9; i++) { const a = i * Math.PI / 4, r = i < 8 ? gap : 0; if (this.flat(x + r * Math.cos(a), z + r * Math.sin(a))) return true }
+    for (let i = gap ? 0 : 8; i < 9; i++) { const a = i * Math.PI / 4, r = i < 8 ? gap : 0; if (this.flat(x + r * Math.cos(a), z + r * Math.sin(a))) return true }
     return false
   }
 }

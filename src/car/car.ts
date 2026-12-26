@@ -48,6 +48,8 @@ export class Car {
   private burn = 0
   /** How long its flames are, in metres. */
   flame = 0
+  /** Times the usual lean of the body. */
+  sway = 1
   /** How far folding headlamps are up, from 0 to 1. */
   private up = 0
   /** Where the light of the left headlight comes from, on the body. */
@@ -75,7 +77,7 @@ export class Car {
     // The body squats, dives and leans out of the bend on its springs. The wheels stay on the ground.
     const { lean, swing, body, size: { lean: share = 1 } } = this, most = (a: number) => THREE.MathUtils.clamp(a, -MOST, MOST)
     for (const [axis, to] of [['x', -PITCH * most(ahead)], ['z', ROLL * most(left)]] as const) {
-      swing[axis] += (SPRING ** 2 * (share * to - lean[axis]) - 2 * DAMPING * SPRING * swing[axis]) * dt
+      swing[axis] += (SPRING ** 2 * (share * this.sway * to - lean[axis]) - 2 * DAMPING * SPRING * swing[axis]) * dt
       lean[axis] += swing[axis] * dt
     }
     body.rotation.set(lean.x, 0, lean.z)
