@@ -39,9 +39,12 @@ export class View {
   private disc = vec(0, 1, 0)
   private air = uniforms(Object.fromEntries(Object.entries(TIMES.day.air).map(([key, hex]) => [key, colour(hex)])))
   private beams = uniforms({ uCar: new THREE.Matrix4(), uLamp: vec(0, 0, 0), uBeam: 0 })
+  private blazes = uniforms({ uFire: new THREE.Color(0, 0, 0), uPipes: [vec(0, 0, 0), vec(0, 0, 0)] })
   private strength = 0
   /** The car whose headlights are on: its body, and where on it the left one is. */
   headlights?: { body: THREE.Object3D; lamp: THREE.Vector3 }
+  /** The car whose exhaust may be on fire: its body, where its pipes end on it, and the light of the fire. */
+  fire?: { body: THREE.Object3D; pipes: THREE.Vector3[]; blaze: THREE.Color }
   private materials = new Map<string, THREE.ShaderMaterial>()
   private detail = new Detail()
   private shared = uniforms({
@@ -57,10 +60,11 @@ export class View {
   private stylePass = pass(styleFragment, {
     ...this.shared,
     ...uniforms({ tColour: this.surfaces.textures[0], tInfo: this.surfaces.textures[2], tAo: this.aoTarget.texture, uSunDir: this.sun, uDiscDir: this.disc }),
-    ...this.air, ...this.beams,
+    ...this.air, ...this.beams, ...this.blazes,
   })
   private blur = { value: 0 }
-  private finishPass = pass(finishFragment, { ...this.shared, ...uniforms({ tImage: this.image.texture }), uTilt: this.blur })
+  private speed = uniforms({ uRush: 0, uTime: 0 })
+  private finishPass = pass(finishFragment, { ...this.shared, ...uniforms({ tImage: this.image.texture }), uTilt: this.blur, ...this.speed })
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false })
@@ -115,6 +119,9 @@ export class View {
 
   /** Blurs the top and the bottom of the picture, so that the world looks like a model. 0 is not at all. */
   tilt(much: number) { this.blur.value = much }
+
+  /** Smears the edges of the picture away from the middle, with lines of wind, for speed. 0 is not at all. */
+  rush(much: number) { this.speed.uRush.value = much }
 
   /** Sets the angle of view, in degrees from top to bottom. */
   zoom(fov: number) {
@@ -182,6 +189,14 @@ export class View {
       uCar.value.copy(headlights.body.matrixWorld).invert()
       uLamp.value.copy(headlights.lamp)
     }
+    const { fire, blazes: { uFire, uPipes } } = this
+    if (fire) {
+      fire.body.updateWorldMatrix(true, false)
+      // By day fire hardly shows on what the sun lights already.
+      uFire.value.copy(fire.blaze).multiplyScalar(0.25 + 0.75 * this.strength)
+      ;[fire.pipes[0], fire.pipes.at(-1)!].forEach((pipe, i) => fire.body.localToWorld(uPipes.value[i].copy(pipe).add(vec(0, 0, -0.3))))
+    } else uFire.value.setScalar(0)
+    this.speed.uTime.value = (this.speed.uTime.value + dt) % 100
     this.castShadows()
     this.draw(this.surfaces, this.camera, 'eye')
     this.renderer.setRenderTarget(this.depths)

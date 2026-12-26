@@ -266,14 +266,17 @@ export function assemble(body: Kit & Pick<Body, 'lit' | 'pipes'> & { shape: { si
   }
   const puff = cloud.build(material).children[0] as THREE.Mesh
   // One metre long, pointing back, with ragged edges and a white hot middle that shows from behind too.
-  const fire = new Kit()
-  for (const [role, long, wide] of [['flame', 0.75, 1], ['lamp', 1, 0.45]] as const) {
-    const cone = new THREE.LatheGeometry([[0.001, -1], [0.2, -0.55], [0.5, -0.2], [0.25, 0.02], [0.001, 0.04]].map(([r, z]) => new THREE.Vector2(r * wide, z * long)), 14).rotateX(Math.PI / 2), { position: p } = cone.attributes
-    for (let i = 0; i < p.count; i++) { const k = 1 + 0.45 * Math.sin(7 * Math.atan2(p.getY(i), p.getX(i))); p.setXY(i, p.getX(i) * k, p.getY(i) * k) }
-    fire.add(role, cone, { id: 0.5 })
+  const fire = (outside: Role) => {
+    const kit = new Kit()
+    for (const [role, long, wide] of [[outside, 0.75, 1], ['lamp', 1, 0.45]] as const) {
+      const cone = new THREE.LatheGeometry([[0.001, -1], [0.2, -0.55], [0.5, -0.2], [0.25, 0.02], [0.001, 0.04]].map(([r, z]) => new THREE.Vector2(r * wide, z * long)), 14).rotateX(Math.PI / 2), { position: p } = cone.attributes
+      for (let i = 0; i < p.count; i++) { const k = 1 + 0.45 * Math.sin(7 * Math.atan2(p.getY(i), p.getX(i))); p.setXY(i, p.getX(i) * k, p.getY(i) * k) }
+      kit.add(role, cone, { id: outside === 'jet' ? 0 : 0.5 })
+    }
+    const flame = kit.build(material)
+    flame.traverse(o => o.layers.set(1))
+    return flame
   }
-  const flame = fire.build(material)
-  flame.traverse(o => o.layers.set(1))
   const whole = body.build(material), { pod } = body, folds = pod && { group: new THREE.Group(), lit: pod.lit.build(material), turn: pod.turn }
   if (pod && folds) {
     // Drawn where it lies on the car, but turns round its hinge.
@@ -282,5 +285,5 @@ export function assemble(body: Kit & Pick<Body, 'lit' | 'pipes'> & { shape: { si
     folds.group.add(inner).position.copy(pod.hinge)
     whole.add(folds.group)
   }
-  return new Car(whole, wheels, lamps, body.pipes, puff, flame, new Marks(material('tarmac')), size, folds)
+  return new Car(whole, wheels, lamps, body.pipes, puff, fire('flame'), fire('jet'), new Marks(material('tarmac')), size, folds)
 }

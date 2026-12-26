@@ -228,14 +228,43 @@ it('no car goes back down right after it changed up, on road or dirt, flat or up
   }
 })
 
-it('the styles slide as much as their names say, for every car', () => {
+it('every step from Natural to Arcade slides less, stops sooner, pulls harder and goes faster, for every car', () => {
   for (const { name, specs } of CARS) {
-    const widest = (feel: keyof typeof STYLES) => { const { car, run } = start(specs, 100); car.feel = STYLES[feel]; return run(3, { steer: 1, gas: 1 }) }
-    const [arcade, natural, drift, raw] = [widest('Arcade'), widest('Natural'), widest('Drift'), widest('Raw')]
-    expect(arcade, name).toBeLessThan(5)
-    expect(natural, name).toBeGreaterThan(arcade)
-    expect(drift, name).toBeGreaterThan(natural)
-    // Loose, but it can still be driven.
-    expect(Math.max(drift, raw), name).toBeLessThan(60)
+    const steps = Object.values(STYLES).map(feel => {
+      const from = (kmh: number) => { const { car, run } = start(specs, kmh); car.feel = feel; return { car, run } }
+      const slide = from(100).run(3, { steer: 1, gas: 1 }), stop = from(100), pull = from(0)
+      // Held any longer, the brake turns into reverse.
+      while (stop.car.ahead > 0.3) stop.run(DT, { brake: 1 })
+      pull.run(3, { gas: 1 })
+      const soon = pull.car.ahead
+      pull.run(60, { gas: 1 })
+      return { slide, stop: stop.car.z, pull: soon, top: pull.car.ahead }
+    })
+    steps.slice(1).forEach((step, i) => {
+      // Below 5 degrees nobody sees a difference this small.
+      expect(step.slide, name).toBeLessThan(steps[i].slide + 0.5)
+      expect(step.stop, name).toBeLessThan(steps[i].stop * 0.95)
+      expect(step.pull, name).toBeGreaterThan(steps[i].pull * 1.05)
+      expect(step.top, name).toBeGreaterThan(steps[i].top * 1.05)
+    })
+    // The brakes of Arcade are a share better than the car's own, whatever its tyres hold.
+    const { stop } = steps.at(-1)!
+    expect(stop / steps[0].stop, name).toBeLessThan(0.7)
+    expect(steps.at(-1)!.slide, name).toBeLessThan(Math.min(6, steps[0].slide))
+  }
+})
+
+it('the nitro pushes every car hard, but not past what its highest gear can do, and not while braking', () => {
+  for (const { name, specs } of CARS) {
+    const plain = start(specs, 60), pushed = start(specs, 60), braked = start(specs, 60), only = start(specs, 60)
+    plain.run(2, { gas: 1 }); pushed.run(2, { nitro: true }); braked.run(1, { brake: 1, nitro: true }); only.run(1, { brake: 1 })
+    expect(pushed.car.ahead, name).toBeGreaterThan(plain.car.ahead + 5)
+    expect(pushed.car.nitro, name).toBeGreaterThan(0.95)
+    expect(braked.car.ahead, name).toBeCloseTo(only.car.ahead)
+    pushed.run(60, { nitro: true })
+    expect(pushed.car.engine, name).toBeLessThan(specs.engine.up + 31)
+    // It dies down soon after it is let go.
+    pushed.run(1.5, { gas: 1 })
+    expect(pushed.car.nitro, name).toBeLessThan(0.02)
   }
 })

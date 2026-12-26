@@ -71,3 +71,20 @@ it.each([['Miura', buildMiura], ['Miata', buildMiata], ['F40', buildF40]] as con
   expect(run(1, false)).toBeCloseTo(0)
   expect(lit.visible).toBe(false)
 })
+
+it('lights up with a bang and with the nitro, and only then', () => {
+  const car = buildStarlet(() => new THREE.MeshBasicMaterial()), moves = { speed: 30, steer: 0, ahead: 0, left: 0, gas: 1, brake: false, lights: false }, { blaze } = car
+  const run = (more: object, frames = 1) => { for (let i = 0; i < frames; i++) car.update(1 / 60, { ...moves, ...more }) }
+  const parts = car.body.children.length
+  run({})
+  expect([blaze.r, blaze.b]).toEqual([0, 0])
+  run({ bang: 1 })
+  expect(blaze.r).toBeGreaterThan(blaze.b)
+  run({}, 30)
+  expect(blaze.r).toBe(0)
+  run({ nitro: 1 }, 10)
+  expect(blaze.b).toBeGreaterThan(blaze.r)
+  expect(car.body.children.length).toBeGreaterThan(parts)
+  run({}, 30)
+  expect([blaze.b, car.body.children.length]).toEqual([0, parts])
+})

@@ -21,7 +21,7 @@ export function readPad({ axes, buttons }: Pick<Gamepad, 'axes' | 'buttons'>): R
   return {
     gas: past(buttons[7].value, TRIGGER), brake: past(buttons[6].value, TRIGGER),
     steer: -Math.sign(steer) * Math.abs(steer) ** FINE,
-    handbrake: buttons[0].pressed, clutch: buttons[2].pressed,
+    handbrake: buttons[0].pressed, clutch: buttons[2].pressed, nitro: buttons[1].pressed,
     look: [past(axes[2], STICK), past(axes[3], STICK)],
   }
 }

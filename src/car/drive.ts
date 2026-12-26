@@ -40,7 +40,7 @@ export interface Specs {
   tame?: number
 }
 /** What the driver does: gas and brake from 0 to 1, steer from -1 (right) to 1 (left). */
-export interface Controls { gas: number; brake: number; steer: number; handbrake: boolean; /** Pressed, the engine turns freely. */ clutch?: boolean }
+export interface Controls { gas: number; brake: number; steer: number; handbrake: boolean; /** Pressed, the engine turns freely. */ clutch?: boolean; nitro?: boolean }
 
 const G = 9.81
 /** What the two small fours share. The real ones are weak for these hills, so they get more power. */
@@ -59,18 +59,19 @@ export interface Feel {
   catches: number; calm: number
   /** How quickly the car comes to travel the way it points, without losing speed. Real cars do not do that. */
   carve: number
-  /** Times the power and the brakes of the car. */
-  power: number; brakes: number
+  /** Times the power of the car, how hard it brakes, whatever its tyres hold, and the speed that each gear and the car itself reach, with the same pull. */
+  power: number; brakes: number; reach: number
 }
+/** From a real car to a toy, in even steps. */
 export const STYLES = {
   /** Real weight and tyres, with some help. The grip is about a fifth better than a good road tyre of the time. */
-  Natural: { grip: 1.1, rear: 0.99, loose: 0.4, fade: 1.45, lock: 0.2, quick: 3.5, catches: 0.8, calm: 1.5, carve: 0, power: 1, brakes: 1 },
+  Natural: { grip: 1.1, rear: 0.99, loose: 0.4, fade: 1.45, lock: 0.2, quick: 3.5, catches: 0.8, calm: 1.5, carve: 0, power: 1, brakes: 1, reach: 1 },
+  /** The same car on a good day: still slides, but forgives more. */
+  Lively: { grip: 1.25, rear: 1.04, loose: 0.33, fade: 1.37, lock: 0.18, quick: 4, catches: 0.75, calm: 2.8, carve: 1, power: 1.2, brakes: 1.2, reach: 1.07 },
+  /** Brakes late, and goes nearly where it points. */
+  Bold: { grip: 1.42, rear: 1.07, loose: 0.26, fade: 1.28, lock: 0.15, quick: 4.5, catches: 0.7, calm: 3.8, carve: 2.4, power: 1.45, brakes: 1.4, reach: 1.14 },
   /** Goes where it points, and hardly slides. */
-  Arcade: { grip: 1.5, rear: 1.1, loose: 0.2, fade: 1.2, lock: 0.12, quick: 5, catches: 0.6, calm: 5, carve: 4, power: 1.15, brakes: 1.3 },
-  /** Swings its tail out early, and holds long slides that hardly cost speed. */
-  Drift: { grip: 1.2, rear: 0.8, loose: 0.3, fade: 1.1, lock: 0.35, quick: 4.5, catches: 0.9, calm: 1, carve: 0.8, power: 1.25, brakes: 1 },
-  /** Nothing helps the driver. */
-  Raw: { grip: 1, rear: 1, loose: 0.45, fade: 1.6, lock: 0.12, quick: 2.5, catches: 0, calm: 0, carve: 0, power: 1, brakes: 1 },
+  Arcade: { grip: 1.6, rear: 1.1, loose: 0.2, fade: 1.2, lock: 0.12, quick: 5, catches: 0.6, calm: 5, carve: 4, power: 1.75, brakes: 1.6, reach: 1.22 },
 } satisfies Record<string, Feel>
 /** Off the tarmac: the speed of the wheels where all of `loose` is lost, how much of that is lost when they hardly turn and bite into the ground, and how much of the weight drags. */
 const DIG = 10, BITTEN = 0.1, SOFT = 0.08
@@ -88,6 +89,8 @@ const EARNED = 0.5, ROOM = 0.8
 const REV = 1500, DUMP = 800, BITE = 1.8
 /** What the driver hears and sees while the clutch slips at a start: shares of `clutch` where the engine begins, and where the wheels have caught up with it. */
 const BEGIN = 0.65, CAUGHT = 1.15
+/** Nitro: how hard it pushes, in m/s², and how quickly it comes and goes. It fades out near the most that the highest gear can do. */
+const NITRO = 6, RUSH = 9, FADE = 3.5
 const REVERSE = 6, STEP = 1 / 240
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b)
 const toward = (x: number, to: number, most: number) => x + clamp(to - x, -most, most)
@@ -121,6 +124,8 @@ export class Drive {
   loose: [front: number, rear: number] = [0, 0]
   /** Speed into something it ran into since the last update. */
   hit = 0
+  /** How hard the nitro pushes, from 0 to 1. */
+  nitro = 0
   private steer = 0
   private pull = { ahead: 0, left: 0 }
   /** Speed of the rear tyres where they touch the road. */
@@ -138,14 +143,14 @@ export class Drive {
 
   /** Puts the car somewhere, standing still. */
   put(x: number, z: number, heading: number) {
-    Object.assign(this, { x, z, heading, ahead: 0, left: 0, turn: 0, gear: 0, engine: 0, heard: 0, steer: 0, rear: 0, pull: { ahead: 0, left: 0 }, skid: [0, 0], open: false, kept: 0, boost: 0 })
+    Object.assign(this, { x, z, heading, ahead: 0, left: 0, turn: 0, gear: 0, engine: 0, heard: 0, steer: 0, rear: 0, pull: { ahead: 0, left: 0 }, skid: [0, 0], open: false, kept: 0, boost: 0, nitro: 0 })
     this.stand()
   }
 
   /** Changes gear up (1) or down (-1) once. The car goes on changing gear by itself, but keeps a higher gear for a while. Not down into a gear that would turn the engine too fast. */
   shift(by: 1 | -1) {
     const { gears, size: { wheel }, engine: { up } } = this.specs, to = this.gear + by
-    if (to < 0 || to >= gears.length || (by < 0 && Math.max(Math.abs(this.ahead), Math.abs(this.rear)) / wheel * gears[to] > up)) return
+    if (to < 0 || to >= gears.length || (by < 0 && Math.max(Math.abs(this.ahead), Math.abs(this.rear)) / wheel * gears[to] / this.feel.reach > up)) return
     this.gear = to
     this.changing = CHANGE
     this.kept = by > 0 ? KEEP : 0
@@ -194,18 +199,21 @@ export class Drive {
   update(dt: number, controls: Controls, lights = false): Moves {
     this.rest += Math.min(dt, 0.1)
     this.hit = 0
+    // The nitro is no use without gas, so it brings its own.
+    const nitro = !!controls.nitro && !controls.brake && !controls.handbrake && !controls.clutch
+    controls = { ...controls, nitro, gas: nitro ? 1 : controls.gas }
     while (this.rest >= STEP) { this.rest -= STEP; this.step(controls) }
     const back = this.ahead < -0.1
     return {
       speed: this.ahead, rear: this.rear, steer: this.steer, ahead: this.pull.ahead, left: this.pull.left, skid: this.skid, twist: this.twist,
-      press: this.ahead > 0.1 ? controls.brake : back ? controls.gas : 0, chatter: this.locks && !!this.specs.brakes.abs,
+      press: this.ahead > 0.1 ? controls.brake : back ? controls.gas : 0, chatter: this.locks && !!this.specs.brakes.abs, nitro: this.nitro,
       gas: back ? controls.brake : controls.gas, brake: back ? controls.gas > 0 : controls.brake > 0 && this.ahead > 0.1, lights,
     }
   }
 
   /** Force of the engine at the tyres, and how heavy the tyres and the engine are to spin up. Changes gear by itself. */
   private drive(go: number, backwards: boolean, pressed = false, held = false) {
-    const { engine, size: { wheel: radius }, gears, converter = 1 } = this.specs, { power, tuned, idle, clutch, peak, down, up, heavy } = engine, ratio = gears[this.gear], share = DRIVE * this.feel.power * tuned * power / (peak * torque(engine, peak))
+    const { engine, size: { wheel: radius }, gears, converter = 1 } = this.specs, { power, tuned, idle, clutch, peak, down, up, heavy } = engine, { reach } = this.feel, ratio = gears[this.gear] / reach, share = DRIVE * this.feel.power * reach * tuned * power / (peak * torque(engine, peak))
     const tied = Math.max(Math.abs(this.rear) / radius * ratio, go ? clutch : idle)
     this.open = pressed || (this.open && this.engine !== tied)
     this.engine = pressed ? toward(this.engine, idle + go * (up - idle), REV * STEP) : this.open ? toward(this.engine, tied, DUMP * STEP) : tied
@@ -215,7 +223,7 @@ export class Drive {
     this.kept -= STEP
     if (backwards) this.gear = 0
     else if (this.changing < 0 && !this.open) {
-      const to = this.engine > up && !held && Math.abs(this.ahead) / radius * ratio > EARNED * up && this.gear < gears.length - 1 ? 1 : this.gear > 0 && this.kept <= 0 && (this.engine < down || (go && this.engine <= clutch)) && wheels * gears[this.gear - 1] / ratio < ROOM * up ? -1 : 0
+      const to = this.engine > up && !held && Math.abs(this.ahead) / radius * ratio > EARNED * up && this.gear < gears.length - 1 ? 1 : this.gear > 0 && this.kept <= 0 && (this.engine < down || (go && this.engine <= clutch)) && wheels * gears[this.gear - 1] / gears[this.gear] < ROOM * up ? -1 : 0
       if (to) { this.gear += to; this.changing = CHANGE; if (to > 0) this.kept = Math.abs(this.rear) > 1.3 * Math.abs(this.ahead) ? SPUN : SETTLE }
     }
     const extra = 1 + (converter - 1) * Math.max(1 - Math.abs(this.rear) / radius * ratio / clutch, 0)
@@ -226,11 +234,12 @@ export class Drive {
     return [force, ((pressed ? 0 : heavy) * ratio ** 2 + WHEELS) / radius ** 2]
   }
 
-  private step({ gas, brake, steer, handbrake, clutch }: Controls) {
+  private step({ gas, brake, steer, handbrake, clutch, nitro }: Controls) {
     this.stand()
-    const { mass, size: { wheelbase: L }, front, grip = 1, fronts = 0, tame, air = AIR, brakes } = this.specs, { feel } = this, hold = brakes.hold * feel.brakes, u = this.ahead, v = this.left, speed = Math.hypot(u, v)
+    const { mass, size: { wheelbase: L }, front, grip = 1, fronts = 0, tame, air = AIR, brakes } = this.specs, { feel } = this, hold = brakes.hold * Math.min(feel.brakes, 1), u = this.ahead, v = this.left, speed = Math.hypot(u, v)
     // Distances from the weight to the axles, and the load on each. It moves back under gas and forward under braking.
-    const a = L * (1 - front), b = L * front, shift = clamp(mass * this.pull.ahead * HEIGHT / L, -0.4 * mass * G * front, 0.4 * mass * G * front)
+    // What the brakes do beyond the tyres moves no weight, or the tail would come round.
+    const firm = Math.max(feel.brakes, 1), a = L * (1 - front), b = L * front, shift = clamp(mass * this.pull.ahead / (this.pull.ahead < 0 ? firm : 1) * HEIGHT / L, -0.4 * mass * G * front, 0.4 * mass * G * front)
     const [looseF, looseR] = this.loose, lost = (wheel: number) => feel.loose * (BITTEN + (1 - BITTEN) * Math.min(Math.abs(wheel) / DIG, 1)), holds = feel.grip * grip * (1 - lost(u) * looseF)
     const gripF = holds * (mass * G * front - shift), holdsR = feel.grip * grip * (1 - lost(Math.max(Math.abs(u), Math.abs(this.rear))) * looseR) * feel.rear, gripR = holdsR * (mass * G * (1 - front) + shift)
 
@@ -270,7 +279,13 @@ export class Drive {
     const locks = stop > 0 && speed > 2 && stop * hold > share * holds
     const brakeF = -way * Math.min(stop * hold / holds, share) * gripF, slipF = Math.atan2(v + a * this.turn, Math.abs(u)) - this.steer * Math.sign(u)
     const pushF = -gripF * Math.sqrt(1 - ((brakeF + pullF) / gripF) ** 2) * tyre(slipF, feel.fade)
-    const onward = held ? 0 : (brakeF + pullF + alongR - pushF * Math.sin(this.steer) - air * u * Math.abs(u) - way * (ROLLING + SOFT * (looseF + looseR) / 2) * mass * G) / mass
+    // The nitro pushes the car itself, so no wheel spins. Help: stops harder than the tyres can, by a share of what these brakes do by themselves. The wheels slow down with the car.
+    this.nitro += ((nitro && !backwards ? 1 : 0) - this.nitro) * STEP * (nitro ? RUSH : FADE)
+    const { engine: { up }, gears, size: { wheel } } = this.specs, top = (up + 30) * wheel * feel.reach / gears[gears.length - 1]
+    const rush = nitro ? this.nitro * mass * NITRO * feel.power * clamp((top - u) / (0.15 * top), 0, 1) : 0
+    const more = rush + (firm - 1) * (brakeF - way * Math.min(stop * hold / holdsR, share - 0.05) * gripR)
+    if (!handbrake) this.rear += more / mass * STEP
+    const onward = held ? 0 : (brakeF + pullF + alongR + more - pushF * Math.sin(this.steer) - air / feel.reach ** 2 * u * Math.abs(u) - way * (ROLLING + SOFT * (looseF + looseR) / 2) * mass * G) / mass
     const across = (pushF * Math.cos(this.steer) + pushR) / mass
     // Help: the turn is drawn gently towards the one the driver asked for, and past 35 degrees of slide the nose is pulled back.
     const asked = clamp(u * Math.tan(steer * most) / L, -holds * G / Math.max(speed, 1), holds * G / Math.max(speed, 1))

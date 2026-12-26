@@ -11,6 +11,8 @@ import { Pops } from './pops'
 const CLEAR = 0.7
 /** After looking round, the camera goes back this quickly at a standstill, and more for each m/s. */
 const BACK = 0.5, FASTER = 0.12
+/** The acceleration in m/s² where the speed effect starts and where it is full, how quickly it follows, so that a change of gear does not show, and how much wider the view gets. */
+const GENTLE = 1, HARD = 7, FOLLOW = 4, WIDER = 0.15
 /** Where the drive begins, and how far from the end it is over. */
 const START = 8, END = 12
 
@@ -40,6 +42,10 @@ export class Ride {
   private room = 1
   private angle = 0
   private climb = 0
+  /** How hard the car speeds up, from 0 to 1. */
+  private surge = 0
+  /** The nitro was on. */
+  private lit = false
 
   constructor(private view: View, readonly land: Land, private choice: Choice) {
     this.drive = new Drive(choice.specs, land)
@@ -71,7 +77,7 @@ export class Ride {
     this.drive.put(x, z, Math.atan2(dx, dz))
     this.angle = this.drive.heading
     this.climb = grade
-    this.turn = this.tilt = 0
+    this.turn = this.tilt = this.surge = 0
     this.update(0, { gas: 0, brake: 0, steer: 0, handbrake: false })
   }
 
@@ -90,11 +96,15 @@ export class Ride {
     this.moves = drive.update(dt, controls, this.lights)
     if (land.strayed(drive.x, drive.z, AWAY)) return this.put()
     this.revs += (drive.heard * 30 / Math.PI - this.revs) * Math.min(1, dt * 16)
-    this.moves.bang = this.pops.update(dt, this.moves.gas, this.revs, drive.gear)
+    // What is left of the nitro goes off once it is let go.
+    const lit = drive.nitro > 0.5 && this.moves.gas > 0.5, out = this.lit && !lit && drive.nitro > 0.3
+    this.lit = lit
+    this.moves.bang = this.pops.update(dt, this.moves.gas, this.revs, drive.gear) || Number(out)
     car.group.position.set(drive.x, drive.y, drive.z)
     car.group.rotation.set(-Math.atan(drive.grade), drive.heading, Math.atan(drive.lean))
     car.update(dt, this.moves)
     this.view.headlights = this.lights ? car : undefined
+    this.view.fire = car
     this.follow(dt)
   }
 
@@ -106,7 +116,7 @@ export class Ride {
 
   /** The camera swings round a little late, so slides show, and stays above the ground. */
   private follow(dt: number) {
-    const { drive, land, view: { camera }, tuned: { fov, behind, above, ahead, up, tilt, swing } } = this, late = Math.min(1, dt * swing)
+    const { drive, land, view: { camera }, tuned: { fov, behind, above, ahead, up, tilt, swing, rush } } = this, late = Math.min(1, dt * swing)
     this.angle += (drive.heading - this.angle) * late
     this.climb += (drive.grade - this.climb) * late
     if (!this.held) { const back = Math.exp(-dt * (BACK + FASTER * Math.abs(drive.ahead))); this.turn *= back; this.tilt *= back }
@@ -118,13 +128,19 @@ export class Ride {
     const x = drive.x - s * far * this.room, z = drive.z - c * far * this.room
     camera.position.set(x, Math.max(drive.y + high, land.height(x, z) + CLEAR), z)
     camera.lookAt(drive.x + s * ahead, drive.y + up + climb * ahead, drive.z + c * ahead)
-    this.view.zoom(fov)
+    // Speeding up pulls the picture wide and smears its edges. The nitro does so in any case.
+    this.surge += (Math.min(Math.max((this.moves.ahead - GENTLE) / (HARD - GENTLE), 0), 1) - this.surge) * Math.min(1, dt * FOLLOW)
+    const fast = Math.max(rush * this.surge, 0.7 * drive.nitro)
+    this.view.zoom(Math.min(fov * (1 + WIDER * fast), 120))
     this.view.tilt(tilt)
+    this.view.rush(fast)
   }
 
   show(on: boolean) {
     this.car.group.visible = this.car.trail.visible = on
-    if (!on) this.view.headlights = undefined
+    if (!on) this.rest()
   }
-  remove() { this.view.headlights = undefined; this.view.scene.remove(this.car.group, this.car.trail) }
+  /** Leaves the picture as it was without a car. */
+  private rest() { this.view.headlights = this.view.fire = undefined; this.view.rush(0) }
+  remove() { this.rest(); this.view.scene.remove(this.car.group, this.car.trail) }
 }

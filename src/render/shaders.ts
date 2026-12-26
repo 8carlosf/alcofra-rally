@@ -264,6 +264,7 @@ uniform vec3 cTop, cLow, cSun, cShade, cInk, cLight, cDim;
 uniform mat4 uCar; // from the world to the car with its headlights on
 uniform vec3 uLamp; // its left headlight
 uniform float uBeam;
+uniform vec3 uFire, uPipes[2]; // light of fire from the exhaust, and where that is
 ${CAMERA}${NOISE}
 const float SHADE = .8, AO = .3, BANDS = 8., LINE = 1.1, DISC = .1;
 const vec3 BEAM = vec3(1., .84, .56);
@@ -325,6 +326,19 @@ float haloed(vec3 ray, float far) {
   return sum;
 }
 
+/** How much the fire at the exhaust lights a point. shortcut: like the headlights, it shines through things. */
+float fired(vec3 p, vec3 n) {
+  float sum = 0.;
+  for (int i = 0; i < 2; i++) { vec3 d = uPipes[i] - p; float far = length(d); sum += (.35 + .65 * max(dot(n, d / far), 0.)) * smoothstep(16., 2., far) / (1. + far * far * .3); }
+  return sum;
+}
+/** Its glow in the air, by how close the line of sight passes. */
+float glowing(vec3 ray, float far) {
+  float sum = 0.;
+  for (int i = 0; i < 2; i++) { vec3 d = uPipes[i] - uEye; sum += exp(-length(d - ray * clamp(dot(d, ray) / dot(ray, ray), 0., far)) * 3.2); }
+  return sum;
+}
+
 /** Colour of the scene at a point before any marks are drawn. */
 vec3 paint(vec2 uv, vec4 nd) {
   vec3 ray = rayAt(uv);
@@ -342,6 +356,7 @@ vec3 paint(vec2 uv, vec4 nd) {
   c *= mix(1., .93 + .07 * smoothstep(.35, .4, facing), level);
   c *= cDim;
   if (uBeam > 0.) c += base.rgb * BEAM * uBeam * beamed(uEye + ray * nd.w, n);
+  if (uFire != vec3(0.)) c += base.rgb * 1.6 * uFire * fired(uEye + ray * nd.w, n);
   c = mix(c, base.rgb, texture(tInfo, uv).b);
   return mix(c, mix(cLow, cLight, .12), haze(nd.w));
 }
@@ -371,6 +386,7 @@ void main() {
   vec3 c = paint(vUv, nd);
   c = mix(c, mix(cInk, c * c * .45, .25), edge(vUv, LINE * uPx * .62, nd));
   if (uBeam > 0.) c += .3 * BEAM * uBeam * haloed(rayAt(vUv), nd.w > 0. ? nd.w : 1e4);
+  if (uFire != vec3(0.)) c += .3 * uFire * glowing(rayAt(vUv), nd.w > 0. ? nd.w : 1e4);
   c *= 1. + .18 * (.16 * (noise(p * 1.3) - .5) + .12 * (hash(floor(p * uPx)) - .5) + .07 * (fbm(p * .05) - .5));
   o = vec4(max(c, 0.), 1.);
 }`
@@ -379,7 +395,7 @@ export const finishFragment = /* glsl */ `
 in vec2 vUv; out vec4 o;
 uniform sampler2D tImage;
 uniform vec2 uSize;
-uniform float uTilt;
+uniform float uTilt, uRush, uTime;
 float luma(vec3 c) { return dot(sqrt(c), vec3(.3, .6, .1)); }
 vec3 smoothEdges(vec2 uv) {
   vec2 q = 1. / uSize;
@@ -394,17 +410,28 @@ vec3 smoothEdges(vec2 uv) {
   float l = luma(wide);
   return l < lo || l > hi ? near : wide;
 }
-// Like a lens that is tilted: sharp in a band across the middle, where the car is, and softer above and below.
-vec3 soften(vec2 uv, float radius) {
+float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+// Like a lens that is tilted: sharp in a band across the middle, where the car is, and softer above and below. Speed smears along a line as well.
+vec3 soften(vec2 uv, float radius, vec2 smear) {
   vec3 sum = vec3(0);
   for (int i = 0; i < 64; i++) {
     float a = float(i) * 2.39996, r = radius * sqrt((float(i) + .5) / 64.);
-    sum += min(textureLod(tImage, uv + r * vec2(cos(a), sin(a)) / uSize, 0.).rgb, 1.);
+    sum += min(textureLod(tImage, uv + r * vec2(cos(a), sin(a)) / uSize - smear * fract(float(i) * .618034), 0.).rgb, 1.);
   }
   return sum / 64.;
 }
 void main() {
   float radius = uTilt * .015 * uSize.y * smoothstep(.1, .5, abs(vUv.y - .46));
-  vec3 c = clamp(radius < .7 ? smoothEdges(vUv) : soften(vUv, radius), 0., 1.);
+  // Away from where the road goes, and none on the car.
+  vec2 out_ = vUv - vec2(.5, .55), wide = out_ * vec2(uSize.x / uSize.y, 1.);
+  float off = length(out_ * vec2(1.7, 1.5)), edge = smoothstep(.32, .95, off);
+  vec2 smear = out_ * .16 * uRush * edge;
+  vec3 c = clamp(radius < .7 && length(smear * uSize) < 1. ? smoothEdges(vUv) : soften(vUv, radius, smear), 0., 1.);
+  if (uRush > .02) {
+    // Lines of wind, each in its own place for a moment.
+    float turn = atan(wide.y, wide.x) * 22., cell = floor(turn), when = floor(uTime * 16. + hash(cell) * 7.), one = hash(cell + when * 61.);
+    float line = smoothstep(.5, .1, abs(fract(turn) - .5) / (.12 + .3 * edge)) * smoothstep(.5 + .4 * hash(one * 91.), 1.1, off) * step(.78, one);
+    c = mix(c, vec3(1.), clamp(.3 * uRush, 0., .45) * line);
+  }
   o = vec4(mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)), 1.);
 }`

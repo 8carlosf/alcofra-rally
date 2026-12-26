@@ -2,12 +2,12 @@ import * as THREE from 'three'
 import { expect, it } from 'vitest'
 import { index, load, newLand, road } from '../baked'
 import type { View } from '../render/view'
-import { CAMERAS } from '../tune'
+import { CAMERAS, START } from '../tune'
 import { CARS } from './cars'
 import { pilot } from './pilot'
 import { Ride } from './ride'
 
-const DT = 1 / 30, view = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), material: () => new THREE.MeshBasicMaterial(), zoom: () => {}, tilt: () => {} } as unknown as View
+const DT = 1 / 30, view = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), material: () => new THREE.MeshBasicMaterial(), zoom: () => {}, tilt: () => {}, rush: () => {} } as unknown as View
 const none = { gas: 0, brake: 0, steer: 0, handbrake: false }
 
 it.each(CARS.map(car => [car.name, car] as const))('the %s reaches the end and stops there, with the camera above the ground all the way', (_, choice) => {
@@ -121,4 +121,19 @@ it('jumps to the road nearest to any place on the map', async () => {
     ride.update(DT, none)
     expect(map.where.covered(ride.drive.x, ride.drive.z, 0), name).toBe(true)
   }
+})
+
+it('the acceleration effect shows while the car speeds up, not while it goes fast', () => {
+  let rush = 0
+  const ride = new Ride({ ...view, rush: (much: number) => { rush = much } } as unknown as View, newLand(), CARS.find(({ name }) => name === 'Ferrari F40')!), go = (seconds: number, controls: object) => { for (let t = 0; t < seconds; t += DT) ride.update(DT, { ...none, ...controls }) }
+  go(1, { gas: 1 })
+  expect(rush).toBe(0)
+  ride.tune({ ...START, rush: 1 })
+  ride.put(3000)
+  go(1, { gas: 1 })
+  expect(rush).toBeGreaterThan(0.4)
+  Object.assign(ride.drive, { ahead: 40, rear: 40, gear: 3 })
+  go(1, {})
+  expect(ride.drive.ahead).toBeGreaterThan(30)
+  expect(rush).toBeLessThan(0.05)
 })

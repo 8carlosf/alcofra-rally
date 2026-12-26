@@ -162,7 +162,7 @@ What to tune:
 
 | Number | Where | What it does |
 |---|---|---|
-| `STYLES` | `drive.ts` | four ways the driving can feel, for every car: Natural, which is the usual one, Arcade, Drift and Raw. Each sets the grip, the balance, how suddenly tyres let go, the steering and how much the car helps |
+| `STYLES` | `drive.ts` | four ways the driving can feel, for every car, from real to toy: Natural, which is the usual one, Lively, Bold and Arcade. Each sets the grip, the balance, how suddenly tyres let go, the steering, how much the car helps, and the power, brakes and top speed as a share of the car's own |
 | `SLIDERS` | `src/tune.ts` | everything the dev menu can change while driving, with where it starts |
 | `tuned` 1.4 in `FOUR`, 1 for the El Camino | `drive.ts`, the file of each car | power against the real engine |
 | `clutch`, `down`, `up` | the same | engine speeds where the clutch slips and where it changes gear |

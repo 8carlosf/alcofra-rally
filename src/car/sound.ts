@@ -22,7 +22,7 @@ export class Sound {
   private steps: number[]
   private loops: { rpm: number; step: number; gas: number; source: AudioBufferSourceNode; gain: GainNode }[]
   private noise = this.context.createBuffer(1, RATE * 2, RATE)
-  private squeal: GainNode[]; private gravel: GainNode; private road: GainNode; private wind: GainNode; private scrape: GainNode; private rub: GainNode; private squeak: GainNode
+  private squeal: GainNode[]; private gravel: GainNode; private road: GainNode; private wind: GainNode; private scrape: GainNode; private rub: GainNode; private squeak: GainNode; private roar: GainNode; private jet: GainNode
   private load = 0; private gear = 0; private shift = 0; private quiet = 0
 
   constructor(private choice: Choice, tune: Tune) {
@@ -63,6 +63,9 @@ export class Sound {
     this.scrape = this.hiss('bandpass', 2300, 2, this.knocks)
     this.rub = this.hiss('bandpass', 420, 0.8, this.knocks)
     this.squeak = this.hiss('bandpass', 2450, 45, this.knocks)
+    // The nitro: a deep roar and a softer rush over it, through the same echo as the exhaust.
+    this.roar = this.hiss('lowpass', 190, 1.2, this.popping)
+    this.jet = this.hiss('bandpass', 620, 0.7, this.popping)
   }
 
   /** Takes the settings of the dev menu. Those that shape the engine itself need a new Sound. */
@@ -86,7 +89,7 @@ export class Sound {
   }
 
   /** Call every frame. `revs` are turns a minute. */
-  update(dt: number, revs: number, { gas, skid = [0, 0], press = 0, chatter, bang = 0 }: Moves, { ahead, gear, loose, hit }: Drive) {
+  update(dt: number, revs: number, { gas, skid = [0, 0], press = 0, chatter, bang = 0, nitro = 0 }: Moves, { ahead, gear, loose, hit }: Drive) {
     const { steps } = this, now = this.context.currentTime, set = (param: AudioParam, to: number) => param.setTargetAtTime(to, now, 0.02)
     this.shift = gear === this.gear ? this.shift - dt : 0.14
     this.gear = gear
@@ -106,7 +109,9 @@ export class Sound {
     const { hold } = this.choice.specs.brakes
     set(this.rub.gain, press * clamp(speed / 25) * (chatter && now * 13 % 1 < 0.5 ? 0.05 : 0.22))
     set(this.squeak.gain, press * clamp((7 - speed) / 3) * clamp(speed - 0.3) * clamp((1.02 - hold) * 6) * 0.9)
-    if (bang) this.pop(bang)
+    set(this.roar.gain, nitro * 0.9)
+    set(this.jet.gain, nitro * 0.22)
+    if (bang && this.bangs.length) this.pop(bang)
     this.quiet -= dt
     if (hit > 1.2 && this.quiet < 0) { this.quiet = 0.15; this.thump(clamp(hit / 12)) }
   }

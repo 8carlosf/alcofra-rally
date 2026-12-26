@@ -13,7 +13,7 @@ export const SLIDERS = {
     grip: ['Grip', STYLES.Natural.grip, 0.5, 2.5], rear: ['Rear grip', STYLES.Natural.rear, 0.6, 1.3], loose: ['Lost off road', STYLES.Natural.loose, 0, 0.8],
     fade: ['Sudden slides', STYLES.Natural.fade, 1, 1.8], lock: ['Extra steering', STYLES.Natural.lock, 0, 0.5], quick: ['Steering speed', STYLES.Natural.quick, 1, 8],
     catches: ['Catch slides', STYLES.Natural.catches, 0, 1.5], calm: ['Help turning', STYLES.Natural.calm, 0, 8], carve: ['Go where it points', STYLES.Natural.carve, 0, 8],
-    power: ['Power', 1, 0.3, 3], brakes: ['Brakes', 1, 0.3, 2],
+    power: ['Power', 1, 0.3, 3], brakes: ['Brakes', 1, 0.3, 3], reach: ['Top speed', 1, 0.5, 2],
   },
   Sound: {
     volume: ['Everything', 1, 0, 1.5], engine: ['Engine', 1, 0, 2], pops: ['Pops and bangs', 1.5, 0, 3], often: ['Pops, how often', 1, 0, 2], tyres: ['Tyres and gravel', 1, 0, 2], road: ['Road and wind', 1, 0, 2], knocks: ['Brakes and knocks', 1, 0, 2],
@@ -21,7 +21,7 @@ export const SLIDERS = {
   },
   'Camera and looks': {
     behind: ['Metres behind', CAMERAS.Far.behind, 3, 30], above: ['Metres above', CAMERAS.Far.above, 0.5, 20], ahead: ['Looks ahead', CAMERAS.Far.ahead, 0, 15], up: ['Looks up', CAMERAS.Far.up, -2, 5],
-    fov: ['Angle of view', CAMERAS.Far.fov, 20, 100], tilt: ['Tilt shift', CAMERAS.Far.tilt, 0, 2], swing: ['Follows quickly', 4, 1, 15],
+    fov: ['Angle of view', CAMERAS.Far.fov, 20, 100], tilt: ['Tilt shift', CAMERAS.Far.tilt, 0, 2], rush: ['Acceleration effect', 0, 0, 2], swing: ['Follows quickly', 4, 1, 15],
     sway: ['Body lean', 1, 0, 5], flames: ['Flames', 1, 0, 3], pace: ['Speed of time', 1, 0.2, 1.5],
   },
 } as const satisfies Record<string, Record<string, readonly [name: string, start: number, least: number, most: number]>>

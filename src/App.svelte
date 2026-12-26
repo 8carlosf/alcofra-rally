@@ -142,6 +142,8 @@
       gas: Math.max(on('ArrowUp'), stick?.gas ?? 0), brake: Math.max(on('ArrowDown'), stick?.brake ?? 0),
       steer: Math.min(Math.max(on('ArrowLeft') - on('ArrowRight') + (stick?.steer ?? 0), -1), 1),
       handbrake: keys.has(' ') || !!stick?.handbrake, clutch: keys.has('c') || !!stick?.clutch,
+      // Not in the help: it is there to be found.
+      nitro: keys.has('n') || !!stick?.nitro,
     })
     sound?.update(dt, ride.revs, ride.moves, ride.drive)
     dash = { kmh: Math.round(Math.abs(ride.drive.ahead) * 3.6), revs: ride.revs, gear: ride.drive.ahead < -0.1 ? 0 : ride.drive.gear + 1, s: ride.land.s, done: ride.done, name: ride.land.way.name, x: ride.drive.x, z: ride.drive.z, heading: ride.drive.heading }
